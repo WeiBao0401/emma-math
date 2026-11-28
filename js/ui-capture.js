@@ -57,6 +57,7 @@ import { newCard, dayOf } from './notebook.js';
 import { kidMessage, canRetry } from './kid-errors.js';
 import { newId } from './db.js';
 import { TRIAGE, canTriage, startPlan } from './triage.js';
+import { forDevice } from './config.js';
 
 // ---------------------------------------------------------------- 常量和文字
 
@@ -73,7 +74,7 @@ export const COPY = {
   startLede: '拍学校老师批改过的那一页。我只讲学校老师批改过的错题。',
   retakeTitle: '重拍这一道',
   retakeLede: '离近一点，让这道题占满屏幕。旁边没有名字的话，黑条拖到空白的地方就行。',
-  tips: ['纸铺平，iPad 正对着纸。', '光线亮一点，别让影子挡住字。', '一次拍一页，整页都拍进来。'],
+  tips: [forDevice('纸铺平，iPad 正对着纸。'), '光线亮一点，别让影子挡住字。', '一次拍一页，整页都拍进来。'],
   shoot: '拍一张',
   album: '从相册选',
   sample: '用示例照片',
@@ -93,7 +94,7 @@ export const COPY = {
   readSlow: '网有点慢，再等一会儿。',
   readAsk: '趁这会儿想一想：学校老师批过的那几道，你最想弄懂哪道？等会儿先讲它。',
   tipLabel: '拍照小贴士',
-  waitTips: ['纸铺平，iPad 正对着纸，字就不会斜。', '光从侧面来，影子就不会挡住字。', '离近一点，让题目占满屏幕。', '一页拍一张就够，不用连拍。'],
+  waitTips: [forDevice('纸铺平，iPad 正对着纸，字就不会斜。'), '光从侧面来，影子就不会挡住字。', '离近一点，让题目占满屏幕。', '一页拍一张就够，不用连拍。'],
   stopWaiting: '不等了',
   readFailTitle: '这次没看成',
   retry: '再试一次',
@@ -101,7 +102,7 @@ export const COPY = {
   home: '回首页',
   homeBack: '首页',
   unclearTitle: '这张有点看不清',
-  unclear: '纸铺平、iPad 正对、别挡光，靠近一点再拍一次。',
+  unclear: forDevice('纸铺平、iPad 正对、别挡光，靠近一点再拍一次。'),
   ungradedTitle: '这页学校老师还没批改',
   ungraded: '做完、学校老师批过之后再拍，我们一起看错在哪。',
   shootAgain: '再拍一张',

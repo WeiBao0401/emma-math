@@ -56,7 +56,7 @@
 //   mockFail = 'partial' 时流到一半就断，返回 partial: true（看“没说完”的界面用）。
 // err.message 是给家长区看的技术说明，可以提 Key、积分、模型名；孩子看的一律走 kid-errors.js（按 err.code）。
 import { TASKS, MODEL_PARAMS, DEFAULT_MODEL_PARAMS, POE_DIRECT_URL, RETRY_DELAYS, MAX_TOKENS_CAP, MOCK_DELAY_MS,
-  RECENT_CAP, MOCK_STREAM_MS } from './config.js';
+  RECENT_CAP, MOCK_STREAM_MS, forDevice } from './config.js';
 import { costUSD } from './budget.js';
 import { mockAnswer, mockText, mockChat } from './mock.js';
 
@@ -362,7 +362,7 @@ export function createAI({ getSettings, budget = null, fetchImpl, sleep = sleepM
       try { return await callOnce(c, args); } catch (e) {
         if (!(e instanceof Retryable)) throw e;
         last = e;
-        if (e.message === 'network' && !online()) throw new AIError('iPad 没连网。', 'offline');
+        if (e.message === 'network' && !online()) throw new AIError(forDevice('iPad 没连网。'), 'offline');
         if (e.message === 'timeout' && ++timeoutsSeen > 1) break;
         if (attempt < RETRY_DELAYS.length) await sleep(RETRY_DELAYS[attempt]);
       }
@@ -417,7 +417,7 @@ export function createAI({ getSettings, budget = null, fetchImpl, sleep = sleepM
 
     const c = connection(s);
     if (!model) throw new AIError(`任务“${task}”没有配模型。`, 'model');
-    if (!online()) throw new AIError('iPad 没连网。', 'offline');
+    if (!online()) throw new AIError(forDevice('iPad 没连网。'), 'offline');
     if (!budgetAllows()) throw new AIError('今天的花费到了 App 里设的每天上限，明天恢复。可以在家长区调高上限。', 'budget-day');
 
     const acc = { usd: 0 };
@@ -616,7 +616,7 @@ export function createAI({ getSettings, budget = null, fetchImpl, sleep = sleepM
         if (r.truncated) maxTokens = Math.min(MAX_TOKENS_CAP, maxTokens * 2);
       } catch (e) {
         if (!(e instanceof Retryable)) throw e;
-        if (e.message === 'network' && !online()) throw new AIError('iPad 没连网。', 'offline');
+        if (e.message === 'network' && !online()) throw new AIError(forDevice('iPad 没连网。'), 'offline');
         if (e.message === 'timeout' || ++retries > 1) throw retryError(e, { model, timeoutMs }, c);
         await sleep(RETRY_DELAYS[0]);
       }
@@ -635,7 +635,7 @@ export function createAI({ getSettings, budget = null, fetchImpl, sleep = sleepM
 
     const c = connection(s);
     if (!model) throw new AIError(`任务“${task}”没有配模型。`, 'model');
-    if (!online()) throw new AIError('iPad 没连网。', 'offline');
+    if (!online()) throw new AIError(forDevice('iPad 没连网。'), 'offline');
     if (!budgetAllows()) throw new AIError('今天的花费到了 App 里设的每天上限，明天恢复。可以在家长区调高上限。', 'budget-day');
 
     const acc = { usd: 0 };
@@ -692,7 +692,7 @@ export function createAI({ getSettings, budget = null, fetchImpl, sleep = sleepM
     }
     let c;
     try { c = connection(s, { needKey: false }); } catch (e) { return fail(e.code, e.message); }
-    if (!online()) return fail('offline', 'iPad 没连网。');
+    if (!online()) return fail('offline', forDevice('iPad 没连网。'));
     const ctrl = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, PING_TIMEOUT_MS);

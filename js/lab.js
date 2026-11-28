@@ -8,10 +8,11 @@
 //   cleanLab(text) -> string                     模型原文 → 能放进沙盒的完整页面；不像网页给 ''
 //   mountLab(html, { title }) -> HTMLElement     放进页面（只在浏览器里调）
 import { plain } from './mathview.js';
+import { forDevice } from './config.js';
 
 const str = v => (v === null || v === undefined ? '' : String(v)).trim();
 
-export const LAB_SYSTEM = `你是一位很会用“动手实验”讲数学的初中老师，也会写网页。学生是 12 岁的初一女生，用 2024 版人教版七年级上册。
+export const LAB_SYSTEM = forDevice(`你是一位很会用“动手实验”讲数学的初中老师，也会写网页。学生是 12 岁的初一女生，用 2024 版人教版七年级上册。
 她看到不懂的东西容易想放弃，所以这一页的唯一目标：让她通过自己动手（拖、点、滑），亲眼看出这一个道理，然后觉得“原来是这样”。
 
 请写一个完整的单页 HTML（一个文件），要求：
@@ -29,7 +30,7 @@ export const LAB_SYSTEM = `你是一位很会用“动手实验”讲数学的�
 - 在 iPad 上用手指操作：用 pointer 事件，按钮和拖的东西至少 44px，拖的元素加 touch-action:none。宽度 320 到 720px 都好看，不出现横向滚动条，高度尽量在 650px 以内。
 - 配色：底色 #FBF8F1，字 #1E2633，主色 #2F6B5A，重点用黄底 #F3D978，提醒用 #B4472F；字体 -apple-system, "PingFang SC", sans-serif，正文 17px 以上。
 - 代码不超过 250 行，不要注释。
-只输出 HTML，从 <!doctype html> 开始，到 </html> 结束，前后不要任何文字和 \`\`\` 围栏。`;
+只输出 HTML，从 <!doctype html> 开始，到 </html> 结束，前后不要任何文字和 \`\`\` 围栏。`);
 
 export function labUser({ problem = null, diagnosis = null, goal = '', idea = '', talk = '' } = {}) {
   const p = problem || {}, d = diagnosis || {};

@@ -25,7 +25,7 @@
 // 各画进 index.html 里自己的 <section id="view-<section>">。第一次打开（或约定改了版本）先去约定页。
 import { importFromEnglish } from './voice-input.js';
 import { loadEnglishWords } from './waitfun.js';
-import { VERSION, APP_NAME, DEFAULT_SETTINGS, TASKS } from './config.js';
+import { VERSION, APP_NAME, DEFAULT_SETTINGS, TASKS, forDevice } from './config.js';
 import { openStore } from './db.js';
 import { createAI, normalizePoeUrl } from './ai.js';
 import { createBudget } from './budget.js';
@@ -197,7 +197,7 @@ function fatal(err) {
   box.className = 'fatal';
   box.replaceChildren(
     h('p', { className: 'runhead-title', text: APP_NAME }),
-    h('p', { className: 'status-line', role: 'alert' }, icon('alert'), h('span', { text: '打不开这台 iPad 上的数据。' })),
+    h('p', { className: 'status-line', role: 'alert' }, icon('alert'), h('span', { text: forDevice('打不开这台 iPad 上的数据。') })),
     h('p', { className: 'small', text: '上滑关掉 App 再打开。还不行的话，告诉家长。' }),
     h('p', { className: 'small muted', text: String((err && err.message) || err) }),
     h('div', { className: 'btn-row' }, h('button', { type: 'button', className: 'btn', text: '重新载入', on: { click: () => location.reload() } })));

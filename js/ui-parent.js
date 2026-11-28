@@ -31,7 +31,7 @@
 // 孩子可能会点进门这一屏，所以门上的字不提 Key、积分、模型；门后面是家长看的，可以提。
 // 依赖：ui-dom.js、config.js、ai.js、kid-errors.js、db.js、mock.js、curriculum.js、nav.js。模块顶层不碰 document。
 import { h, icon, mathText, ago, dateCn, localYmd, fmtBytes, fmtSecs } from './ui-dom.js';
-import { VERSION, APP_NAME, TASKS, TASK_LABELS, PRICES_USD, POE_DIRECT_URL } from './config.js';
+import { VERSION, APP_NAME, TASKS, TASK_LABELS, PRICES_USD, POE_DIRECT_URL, IN_SHELL, forDevice } from './config.js';
 import { normalizePoeUrl, relayHost, modelFor } from './ai.js';
 import { parentDetail } from './kid-errors.js';
 import { exportFileName, parseExportText, EXPORT_FORMAT, EXPORT_VERSION } from './db.js';
@@ -39,6 +39,9 @@ import { RECOGNIZE_CASES } from './mock.js';
 import { loadCurriculum } from './curriculum.js';
 import { loadProfile } from './profile.js';
 import { runReflect, notesOf, NOTES_KEY } from './notes.js';
+
+// 备份按钮：iPad 存进“文件”App；安卓手机壳把备份直接存进手机的“下载/Emma”
+const SAVE_LABEL = IN_SHELL ? '存到手机' : '存到“文件”';
 
 // ---------------------------------------------------------------- 数字码（纯函数）
 
@@ -53,7 +56,7 @@ export const GATE_COPY = {
   mismatch: '两次不一样，重新设一次。',
   wrong: '不对，再试一次。',
   wait: '错了 5 次，30 秒后再试。',
-  forgot: '数字码只存在这台 iPad 上，找不回来。只能清除数学老师在这台 iPad 上的全部数据，从头开始：错题本、照片、作答记录、设置和家长数字码都会删掉，连接要重新填。英语老师不受影响。',
+  forgot: forDevice('数字码只存在这台 iPad 上，找不回来。只能清除数学老师在这台 iPad 上的全部数据，从头开始：错题本、照片、作答记录、设置和家长数字码都会删掉，连接要重新填。英语老师不受影响。'),
   forgotHint: '如果还能想起来，先别清。',
   wipe: '清除全部数据',
   sure: '真的清除吗？删掉的找不回来。',
@@ -151,7 +154,7 @@ const CODE_TEXT = {
   'budget-day': '今天的估算花费到了每天上限，明天恢复。可以在“花费”里调高。',
   forbidden: 'Poe 拒绝了请求（403）。检查中转站的设置。',
   model: '模型名不对，或者这个 Key 用不了这个模型。到“模型”里换一个。',
-  offline: '这台 iPad 没连网。',
+  offline: forDevice('这台 iPad 没连网。'),
   network: '连不上。检查中转站地址，或者换个网络再试。',
   timeout: '等了太久没有回应。网太慢，或者中转站没开。',
   ratelimit: '请求太多被限流了（429），等一会儿再试。',
@@ -634,10 +637,10 @@ export function createParent(ctx) {
       const v = input.value.replace(/[\s\u200b-\u200d\u2060\ufeff]/g, '');
       if (!v) { toast('先粘贴 Key'); return; }
       if (!/^[\x21-\x7e]+$/.test(v)) { toast('Key 里有不认识的字符，回 poe.com/api_key 重新复制一次', 3500); return; }
-      if (await saveSettings({ poeKey: v }, 'Key 存在这台 iPad 上了')) { input.value = ''; closeRow('key'); }
+      if (await saveSettings({ poeKey: v }, forDevice('Key 存在这台 iPad 上了'))) { input.value = ''; closeRow('key'); }
     };
     return [
-      h('p', { className: 'small', text: '在 poe.com/api_key 复制。只存在这台 iPad 上，不进备份文件；中转站不存 Key，只是原样转给 Poe。存好以后只显示最后 4 位。' }),
+      h('p', { className: 'small', text: forDevice('在 poe.com/api_key 复制。只存在这台 iPad 上，不进备份文件；中转站不存 Key，只是原样转给 Poe。存好以后只显示最后 4 位。') }),
       h('p', { className: 'small', text: '建议单独建一个给数学老师用的 Key（名字写 emma-math），用量好分开看。' }),
       input,
       h('div', { className: 'btn-row' },
@@ -675,7 +678,7 @@ export function createParent(ctx) {
       : running ? h('p', { className: 'small dots parent-pinging', role: 'status', text: '正在连' }) : null;
     return group('连接', [
       row({ key: 'url', label: '中转站地址', sub: '新加坡中转站，地址里带暗号', value: urlValue, panel: urlPanel }),
-      row({ key: 'key', label: 'Poe Key', sub: '只存在这台 iPad 上', value: maskKey(s.poeKey) || '还没填', panel: keyPanel }),
+      row({ key: 'key', label: 'Poe Key', sub: forDevice('只存在这台 iPad 上'), value: maskKey(s.poeKey) || '还没填', panel: keyPanel }),
       row({ label: '测一下连接', sub: '看看地址通不通、要用的模型在不在。不花积分。',
         right: h('button', { type: 'button', className: 'text-btn accent', text: running ? '正在测' : '测一下', disabled: running, on: { click: ping } }),
         after: result ? h('div', { className: 'parent-after' }, result) : null }),
@@ -692,7 +695,7 @@ export function createParent(ctx) {
     };
     return [
       h('p', { className: 'small', text: `建议 ${SUGGESTED_CAP_USD} 美元（${pointsText(SUGGESTED_CAP_USD)}）。一道错题从看照片到讲完，大约 0.04 美元。` }),
-      h('p', { className: 'small', text: '到了上限，当天不再找 AI，照片先存着明天看；复习和判题在 iPad 上做，照常。上限防的是程序出错一直调用。' }),
+      h('p', { className: 'small', text: forDevice('到了上限，当天不再找 AI，照片先存着明天看；复习和判题在 iPad 上做，照常。上限防的是程序出错一直调用。') }),
       h('div', { className: 'parent-stepper' },
         h('button', { type: 'button', className: 'parent-step', 'aria-label': '少 0.1 美元', on: { click: step(-CAP_STEP) } }, icon('minus')), num,
         h('button', { type: 'button', className: 'parent-step', 'aria-label': '多 0.1 美元', on: { click: step(CAP_STEP) } }, icon('plus'))),
@@ -827,7 +830,7 @@ export function createParent(ctx) {
     if (!list.length) return [h('p', { className: 'small', text: '她还没和老师聊过。' })];
     const MODE = { free: '她问的', probe: '老师找她聊', problem: '讲完错题接着问' };
     return [
-      h('p', { className: 'small', text: '最近 50 段，只存在这台 iPad 上。' }),
+      h('p', { className: 'small', text: forDevice('最近 50 段，只存在这台 iPad 上。') }),
       h('ul', { className: 'parent-list' }, ...list.slice(0, 20).map(x => h('li', { className: 'parent-item' },
         h('div', { className: 'parent-item-body' },
           h('p', { className: 'parent-q', text: x.title || '问我' }),
@@ -928,7 +931,7 @@ export function createParent(ctx) {
       if (await saveSettings({ doubaoAppId: clean(appId.value), doubaoToken: token, doubaoCluster: clean(res.value), asrFrom: '' }, '存好了，语音用豆包')) closeRow('doubao');
     };
     return [
-      h('p', { className: 'small', text: '和英语 App 用同一套：火山引擎“豆包流式语音识别模型 2.0”。旧版控制台填 APP ID 和 Access Token；新版控制台只有 API Key，放在 Access Token 里，APP ID 空着。只存在这台 iPad 上，不进备份文件。' }),
+      h('p', { className: 'small', text: forDevice('和英语 App 用同一套：火山引擎“豆包流式语音识别模型 2.0”。旧版控制台填 APP ID 和 Access Token；新版控制台只有 API Key，放在 Access Token 里，APP ID 空着。只存在这台 iPad 上，不进备份文件。') }),
       h('label', { className: 'fld' }, h('span', { className: 'fld-k', text: 'APP ID' }), appId),
       h('label', { className: 'fld' }, h('span', { className: 'fld-k', text: 'Access Token' }), key),
       h('label', { className: 'fld' }, h('span', { className: 'fld-k', text: '资源 ID（可空）' }), res),
@@ -1100,7 +1103,8 @@ export function createParent(ctx) {
     const le = peek('lastExport', null);
     const out = [
       h('p', { className: 'small', text: le && le.at ? `上次备份：${ago(le.at)}（${le.items || 0} 道错题）` : '上次备份：还没有' }),
-      h('p', { className: 'small', text: '错题本、照片、作答记录和设置打包成一个文件（不含 Key），存到“文件”里或发到电脑。删了主屏幕图标、清了 Safari 数据，就靠它找回来。' }),
+      h('p', { className: 'small', text: IN_SHELL ? '错题本、照片、作答记录和设置打包成一个文件（不含 Key），存进手机的“下载/Emma”文件夹。重装 App 或换手机，就靠它找回来。'
+        : '错题本、照片、作答记录和设置打包成一个文件（不含 Key），存到“文件”里或发到电脑。删了主屏幕图标、清了 Safari 数据，就靠它找回来。' }),
     ];
     if (!prepared) {
       out.push(h('div', { className: 'btn-row' }, h('button', { type: 'button', className: 'btn', text: preparing ? '正在打包' : '导出备份', disabled: preparing || !ctx.store, on: { click: prepare } })));
@@ -1112,12 +1116,12 @@ export function createParent(ctx) {
       out.push(h('p', { className: 'small', text: '已经开始下载。确认文件存好了，再点“存好了”。' }),
         h('div', { className: 'btn-row' },
           h('button', { type: 'button', className: 'btn', text: '存好了', on: { click: () => exported('download') } }),
-          h('button', { type: 'button', className: 'text-btn accent', text: '存到“文件”', on: { click: share } }),
+          h('button', { type: 'button', className: 'text-btn accent', text: SAVE_LABEL, on: { click: share } }),
           h('button', { type: 'button', className: 'text-btn', text: '再下载一次', on: { click: download } })));
     } else {
-      out.push(h('p', { className: 'small', text: '在分享面板里选“存储到文件”，或者用隔空投送发到电脑。' }),
+      out.push(h('p', { className: 'small', text: IN_SHELL ? '点“存到手机”，备份会存进手机的“下载/Emma”文件夹。' : '在分享面板里选“存储到文件”，或者用隔空投送发到电脑。' }),
         h('div', { className: 'btn-row' },
-          h('button', { type: 'button', className: 'btn', text: '存到“文件”', on: { click: share } }),
+          h('button', { type: 'button', className: 'btn', text: SAVE_LABEL, on: { click: share } }),
           h('button', { type: 'button', className: 'text-btn', text: '改用下载', on: { click: download } }),
           h('button', { type: 'button', className: 'text-btn', text: '取消', on: { click: () => { prepared = null; render(); } } })));
     }
@@ -1149,7 +1153,7 @@ export function createParent(ctx) {
       // 设置、进度这些在内存里还有一份旧的：整个 App 重新载入最省事
       setTimeout(() => location.reload(), 1200);
     } catch (e) {
-      importState = { error: '导入没成功，这台 iPad 上的数据没动：' + errText(e) };
+      importState = { error: forDevice('导入没成功，这台 iPad 上的数据没动：') + errText(e) };
       render();
     }
   }
@@ -1163,8 +1167,8 @@ export function createParent(ctx) {
     if (s.done) { out.push(h('p', { className: 'small parent-good', text: '导入好了，马上重新打开。' })); return out; }
     out.push(
       h('div', { className: 'result' }, h('p', { text: `“${s.name}”` }), h('p', { className: 'small', text: backupText(s.sum) })),
-      h('p', { className: 'small parent-warn', text: (s.sum.photosOmitted ? '导入会用这个备份替换这台 iPad 上现在的错题本、作答记录和设置（这个备份不含照片，照片留着不动）。'
-        : '导入会用这个备份替换这台 iPad 上现在的错题本、照片、作答记录和设置。') + 'Key 留着不动' + (s.sum.hasCode ? '，家长数字码换成备份里的那个' : '') + '。现在的数据会被覆盖，想留着就先导出一份。' }),
+      h('p', { className: 'small parent-warn', text: (s.sum.photosOmitted ? forDevice('导入会用这个备份替换这台 iPad 上现在的错题本、作答记录和设置（这个备份不含照片，照片留着不动）。')
+        : forDevice('导入会用这个备份替换这台 iPad 上现在的错题本、照片、作答记录和设置。')) + 'Key 留着不动' + (s.sum.hasCode ? '，家长数字码换成备份里的那个' : '') + '。现在的数据会被覆盖，想留着就先导出一份。' }),
       h('div', { className: 'btn-row' },
         h('button', { type: 'button', className: 'btn parent-danger', text: '导入并覆盖', on: { click: doImport } }),
         h('button', { type: 'button', className: 'text-btn', text: '取消', on: { click: () => { importState = null; render(); } } })));
@@ -1183,13 +1187,13 @@ export function createParent(ctx) {
   async function askPersist() {
     let ok = false;
     try { ok = !!(navigator.storage && navigator.storage.persist && await navigator.storage.persist()); } catch (e) { ok = false; }
-    toast(ok ? '开好了：系统不会自动清掉这里的数据' : '浏览器没答应。从主屏幕图标打开时一般会答应', 3500);
+    toast(ok ? '开好了：系统不会自动清掉这里的数据' : (IN_SHELL ? '系统没答应。' : '浏览器没答应。从主屏幕图标打开时一般会答应'), 3500);
     refreshStorage();
   }
   function storageRow() {
     const st = storage;
     const sub = !st ? '检查中' : st.persisted === null ? '这个浏览器不告诉我有没有持久存储'
-      : st.persisted ? '已开启：空间紧张时，系统不会自动清掉这里的数据' : '没开启：空间紧张时，系统可能清掉这里的数据。从主屏幕图标打开时一般会自动开';
+      : st.persisted ? '已开启：空间紧张时，系统不会自动清掉这里的数据' : (IN_SHELL ? '没开启：空间紧张时，系统可能清掉这里的数据' : '没开启：空间紧张时，系统可能清掉这里的数据。从主屏幕图标打开时一般会自动开');
     return row({ label: '持久存储', sub: sub + (st && st.quota ? `。可用 ${fmtBytes(st.quota)}` : ''), value: st && st.usage !== null ? `用了 ${fmtBytes(st.usage)}` : '',
       right: st && st.persisted === false ? h('button', { type: 'button', className: 'text-btn accent', text: '申请', on: { click: askPersist } }) : null });
   }
@@ -1235,11 +1239,11 @@ export function createParent(ctx) {
     const le = peek('lastExport', null);
     return group('数据', [
       row({ key: 'backup', label: '导出备份', sub: '错题本、照片、作答记录、设置（不含 Key）', value: le && le.at ? `上次 ${ago(le.at)}` : '还没有', panel: backupPanel }),
-      row({ key: 'import', label: '导入备份', sub: '会覆盖这台 iPad 上现在的数据', panel: importPanel }),
+      row({ key: 'import', label: '导入备份', sub: forDevice('会覆盖这台 iPad 上现在的数据'), panel: importPanel }),
       storageRow(),
       row({ key: 'wipe', label: '清除全部数据', sub: '从头开始，删掉的找不回来', cls: 'parent-danger-row',
         panel: () => { if (!wipeStep) wipeStep = 1; return wipeUI({ onCancel: () => { wipeStep = 0; closeRow('wipe'); }, redraw: render }); } }),
-    ], '数据只在这台 iPad 上。一直从主屏幕图标打开，别删了图标再重新添加。');
+    ], IN_SHELL ? '数据只在这台手机上。卸载 App 会把数学老师和英语老师的数据一起删掉。' : '数据只在这台 iPad 上。一直从主屏幕图标打开，别删了图标再重新添加。');
   }
 
   function aboutGroup() {
@@ -1269,7 +1273,7 @@ export function createParent(ctx) {
     deferredOn = null;
     mainBox.replaceChildren(
       h('h1', { className: 'page-title', text: '家长' }),
-      h('p', { className: 'lead', text: '这里的设置只存在这台 iPad 上。' }),
+      h('p', { className: 'lead', text: forDevice('这里的设置只存在这台 iPad 上。') }),
       mockOn() ? h('p', { className: 'status-line parent-mockline' }, icon('info'), h('span', { text: '模拟模式：不连网，不花钱，回答都是假的。' })) : null,
       connectionGroup(),
       moneyGroup(),

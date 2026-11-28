@@ -15,10 +15,16 @@
 //   MOCK_STREAM_MS, MOCK_LISTEN_MS         模拟模式：聊天每一小段间隔 40 毫秒；语音转写等 800 毫秒
 //   ASR_OPTIONS, DOUBAO_ASR               语音转写走哪家（v0.3，CONTRACTS 16）；豆包接口的地址和资源 ID（未验证）
 //   DEFAULT_SETTINGS                       { poeUrl, poeKey, taskModels, dailyCapUSD, mock, asr, doubao }
+//   IN_SHELL, DEVICE, forDevice(text)      0.11.1：在安卓手机壳里（UA 带 EmmaShell/）时 DEVICE 是“手机”，forDevice 把字里的“iPad”换成“手机”；别处原样
 //
 // 依赖：无。只放常量，不放 Key、本机路径、学生数据（web/ 是公开仓库）。
 
-export const VERSION = '0.11.0';
+export const VERSION = '0.11.1';
+// 同一份网页也跑在安卓手机壳里（UA 末尾带 " EmmaShell/1.0"）：说到设备的字在那里写“手机”，别处照旧写“iPad”；Node 测试里是 iPad
+export const IN_SHELL = typeof navigator !== 'undefined' && /EmmaShell\//.test((navigator && navigator.userAgent) || '');
+export const DEVICE = IN_SHELL ? '手机' : 'iPad';
+// iPad 上的原话照旧；在手机壳里把“iPad”连同两边的空格换成“手机”（这台 iPad 里 → 这台手机里）
+export const forDevice = text => (IN_SHELL ? String(text).replace(/ ?iPad ?/g, '手机') : text);
 export const APP_NAME = 'Emma 的数学老师';
 export const DB_NAME = 'emmamath', DB_VERSION = 1;
 export const LS_PREFIX = 'emmamath.';

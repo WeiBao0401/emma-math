@@ -6,6 +6,7 @@
 import { h, icon, toast as baseToast } from './ui-dom.js';
 import { quizSheetsHTML, quizHTML, quizFileName, specLine, QUIZ_CSS } from './quiz.js';
 import { dayCn, SHEET_CSS } from './paper.js';
+import { forDevice } from './config.js';
 
 export function createQuiz(ctx) {
   const root = document.getElementById('view-quiz');
@@ -59,7 +60,7 @@ export function createQuiz(ctx) {
 
   function doPrint() {
     try { if (typeof window.print !== 'function') throw new Error('no print'); window.print(); }
-    catch { toast('这台 iPad 现在打印不了，点“分享”试试。', 3500); }
+    catch { toast(forDevice('这台 iPad 现在打印不了，点“分享”试试。'), 3500); }
   }
   function doShare() {
     if (!quiz) return;

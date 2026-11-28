@@ -17,6 +17,7 @@
 // 依赖：voice-stream.js（createDoubaoStream）、voice.js（createRecorder、transcribe、encodeWav）。
 import { createDoubaoStream, STREAM_URL, STREAM_RESOURCE } from './voice-stream.js';
 import { createRecorder, transcribe } from './voice.js';
+import { forDevice } from './config.js';
 
 export const ASR_DEFAULTS = { asrProvider: 'auto', doubaoAppId: '', doubaoToken: '', doubaoCluster: '' };
 export const MAX_MS = 60000;
@@ -26,7 +27,7 @@ const WORKLET_URL = (() => { try { return new URL('./pcm-tap-worklet.js', import
 
 export const VOICE_COPY = {
   notready: '语音这会儿用不了，先打字问我吧。',
-  nodevice: '这台 iPad 现在录不了音，先打字问我吧。',
+  nodevice: forDevice('这台 iPad 现在录不了音，先打字问我吧。'),
   network: '语音这会儿连不上，先打字问我吧。',
   offline: '现在没连网，先打字问我吧。',
   timeout: '网有点慢，没听完，再说一次或者打字问我吧。',

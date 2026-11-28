@@ -36,7 +36,10 @@
 // true / false or an object. Use ISO strings for `at`, `due` ('YYYY-MM-DD' or ISO) and `updated`.
 
 // The same values as config.js (DB_NAME, DB_VERSION); tests/db.test.mjs checks they agree. Kept here so this file
-// has no imports and opens even when another module is broken.
+// has no imports and opens even when another module is broken. For the same reason the phone check is repeated here
+// (config.js IN_SHELL): inside the Android shell the storage message says 手机.
+const IN_SHELL = typeof navigator !== 'undefined' && /EmmaShell\//.test((navigator && navigator.userAgent) || '');
+
 export const DB_NAME = 'emmamath';
 export const DB_VERSION = 1;
 export const DB_TIMEOUT_MS = 8000;
@@ -158,7 +161,7 @@ const NO_RETRY = new Set(['DataError', 'ConstraintError', 'NotFoundError', 'Read
 function finalError(e) {
   if (e instanceof DBError && e.code === 'timeout') return new DBError('本机数据库没有响应：上滑关掉 App 再打开。', 'timeout');
   if (e instanceof DBError) return e;
-  if (e && e.name === 'QuotaExceededError') return new DBError('iPad 存储空间不够了：删掉一些照片或别的东西再试。', 'error');
+  if (e && e.name === 'QuotaExceededError') return new DBError((IN_SHELL ? '手机' : 'iPad ') + '存储空间不够了：删掉一些照片或别的东西再试。', 'error');
   return new DBError('本机数据库出错：' + ((e && e.message) || e), 'error');
 }
 

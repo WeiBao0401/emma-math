@@ -47,6 +47,7 @@
 import { recordReview, shortName, dayOf } from './notebook.js';
 import { renderText } from './mathview.js';
 import { mockAnswer } from './mock.js';
+import { forDevice } from './config.js';
 
 // ONE_GO_MINUTES：卷子总共 10 分钟以内就不拆，一次做完（那天还剩几分钟做别的，一天照样守 15 分钟）
 export const PAPER_MAX = 12, HALF_MINUTES = 15, ONE_GO_MINUTES = 10, FILL_WAIT_MS = 60000, FILL_MAX = 5;
@@ -108,13 +109,13 @@ export const COPY = {
   fresh: '出一份新的',
   back: '首页',
   shareFail: '没分享出去，再试一次。',
-  printFail: '这台 iPad 现在打印不了，点“分享”试试。',
+  printFail: forDevice('这台 iPad 现在打印不了，点“分享”试试。'),
   loadFail: '错题本没打开。',
   loadFailSub: '回首页，过一会儿再进来试试。',
   saveFail: '没存上，再点一次。',
   // 印在纸上的字
-  sheetNote: (n, m) => `这一半 ${n} 道，约 ${m} 分钟。过程写在每题下面的空白处，做完回 iPad 对答案。`,
-  sheetNoteOne: (n, m) => `${n} 道，约 ${m} 分钟。过程写在每题下面的空白处，做完回 iPad 对答案。`,
+  sheetNote: (n, m) => forDevice(`这一半 ${n} 道，约 ${m} 分钟。过程写在每题下面的空白处，做完回 iPad 对答案。`),
+  sheetNoteOne: (n, m) => forDevice(`${n} 道，约 ${m} 分钟。过程写在每题下面的空白处，做完回 iPad 对答案。`),
   keyTitle: '答案',
   keyNote: '做完再看。每题后面一句是这题的坑。',
   trap: '这题的坑：',
