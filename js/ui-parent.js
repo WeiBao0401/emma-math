@@ -1271,7 +1271,8 @@ export function createParent(ctx) {
   function render() {
     if (!unlocked) return;
     deferredOn = null;
-    mainBox.replaceChildren(
+    // 不在模拟模式时那一行是 null：原生 replaceChildren 会把 null 显示成“null”，所以先滤掉
+    mainBox.replaceChildren(...[
       h('h1', { className: 'page-title', text: '家长' }),
       h('p', { className: 'lead', text: forDevice('这里的设置只存在这台 iPad 上。') }),
       mockOn() ? h('p', { className: 'status-line parent-mockline' }, icon('info'), h('span', { text: '模拟模式：不连网，不花钱，回答都是假的。' })) : null,
@@ -1287,7 +1288,7 @@ export function createParent(ctx) {
       dataGroup(),
       mockGroup(),
       aboutGroup(),
-    );
+    ].filter(Boolean));
     justOpened = '';
   }
 
