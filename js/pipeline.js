@@ -4,7 +4,7 @@
 //
 //   createPipeline({ ai, curriculum }) -> {
 //     readPhoto(dataURL, { signal }) -> Page                  看照片：识别 + 规整（normalizePage）
-//     diagnose(problem, imageURL, { signal }) -> Diagnosis    讲一道错题：诊断、提示阶梯、同构题，答案和同构题都核对过
+//     diagnose(problem, imageURL, { signal }) -> Diagnosis    讲一道题（做错的、没做的、做了没批的）：诊断、提示阶梯、同构题，答案和同构题都核对过
 //     variants(card, levels, { signal }) -> Variant[]         出变式题，只留核对过、真能考出她的坑的
 //     verify(item, { signal }) -> { status, by, other }       核对一道题的答案（diagnose / variants 内部用，也给复习用）
 //     retryHint({ q, given, answer, reason }, { signal }) -> string   练习做错后的一句提示（先用 localHint，不够再问模型）
@@ -17,9 +17,10 @@
 //
 // Page      { graded, rotation, personal, page, problems: Problem[] }
 // Problem   { idx, no, box, type, stem, options, figure, her_work, her_answer, mark, teacher_note, circled, unclear }
+//           确认屏另加 useWork、teach（'' | 'blank' 没做，直接讲 | 'asked' 她要听讲）；mark 'none' = 学校老师还没批
 // Diagnosis { answer, answer_kind, form, unit, solution, wrong_line, wrong_step, error_type, tag, section, why,
 //             hint1: { q, options, answer }, hint2, explain, self_explain: { q, options, answer }, remember,
-//             twin: { q, answer, answer_kind, form, trap_answer } | null, doubt,
+//             twin: { q, answer, answer_kind, form, trap_answer } | null, doubt, her_right（没批的题：true / false，别的 null）,
 //             checked: 'program' | 'models' | 'soft' | 'unsure', model, checkModel, checkWhy }
 //             'soft' = not fully confirmed (the check failed, the checker was unsure, wording not comparable, three
 //             models gave three answers, or the first explanation was wrong and was taught again): still taught, with
@@ -85,8 +86,10 @@ export function normalizeDiagnosis(raw) {
   return {
     answer: str(r.answer), answer_kind: kindOf(r.answer_kind), form: str(r.form), unit: str(r.unit),
     solution: strs(r.solution), wrong_line: wl, wrong_step: str(r.wrong_step), error_type: str(r.error_type), tag: str(r.tag),
-    section: (str(r.section).match(/^\d+(?:\.[\dP]+)*/) || [str(r.section)])[0], why: str(r.why), hint1: two(r.hint1), hint2: str(r.hint2), explain: strs(r.explain).slice(0, 6),
-    self_explain: two(r.self_explain), remember: str(r.remember), twin, doubt: str(r.doubt), visual: visualOf(r.visual, strs(r.explain).slice(0, 6).length),
+    section: (str(r.section).match(/^\d+(?:\.[\dP]+)*/) || [str(r.section)])[0], why: str(r.why), hint1: two(r.hint1), hint2: str(r.hint2), explain: strs(r.explain).slice(0, 8),
+    self_explain: two(r.self_explain), remember: str(r.remember), twin, doubt: str(r.doubt),
+    // 学校老师还没批的题：模型看她做得对不对（true / false）；别的题是 null。界面先用程序比答案，程序比不了才看它
+    her_right: r.her_right === true ? true : r.her_right === false ? false : null, visual: visualOf(r.visual, strs(r.explain).slice(0, 8).length),
   };
 }
 

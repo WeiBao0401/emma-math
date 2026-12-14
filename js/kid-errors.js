@@ -1,10 +1,10 @@
 // 孩子版报错文案：Emma 看到的出错提示只说发生了什么、她能做什么（“等一下再试”“告诉家长”“先练错题本”），
 // 不提 Key、积分、预算、模型名、Poe、中转站。原来的技术说明留给家长区（parentDetail）。
 // 负责：AI 层 agent。写法照英语 App 的 kid-errors.js，加了数学老师自己的三种情况：
-// 'badrelay'（中转站地址不对，要家长改）、'unclear'（照片看不清）、'ungraded'（这页没批改，不讲）。
+// 'badrelay'（中转站地址不对，要家长改）、'unclear'（照片看不清）。没批改的页 v0.12 起不拦，'ungraded' 这个 code 去掉了。
 //
 // 导出
-//   KID_COPY                         { code: 中文一句 }，code 来自 ai.js 的 AIError.code，'unclear' / 'ungraded' 由看照片的流程给
+//   KID_COPY                         { code: 中文一句 }，code 来自 ai.js 的 AIError.code，'unclear' 由看照片的流程给
 //   WHERE_COPY                       按地方换说法：{ photo, explain, practice, hint, chat（v0.3 问我）, listen（v0.3 语音转文字） }
 //   kidMessage(err, { where }) -> string   给孩子看的一句。err 是 AIError、带 code 的对象或 code 字符串；
 //                                    where：'photo' 看照片 | 'explain' 讲题 | 'practice' 练变式题 | 'hint' 要提示 |
@@ -42,7 +42,6 @@ export const KID_COPY = {
   empty: AGAIN,
   http: '出了点小问题，再试一次。',
   unclear: '照片有点看不清。找亮一点的地方，把本子放平，正对着再拍一张。',
-  ungraded: '这页还没有学校老师的批改。等学校老师批改完再拍，我们只讲批改过的错题。',
   abort: '',
 };
 

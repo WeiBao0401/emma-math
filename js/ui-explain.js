@@ -33,9 +33,9 @@
 //             也更快。直接收成轻卡，第 2 天再来一道。讲题时核对过的 twin 放进卡的池子，明天不用等。
 //   hint1     第 1 级二选一。选对：“对。”；选错：点明不对的是哪个、对的是哪个。都进 hint2
 //   hint2     第 2 级：讲为什么，她从这一步接着做。对了 → sentence（found 'hint'）；同一步错 2 次 → explain
-//             “直接讲吧”（DESIGN 第 1 节、3.2 屏 7、7.3）：她改过一次、点过一次二选一以后，提示屏都有这个按钮，
-//             点了直接 explain，found 'explain'，之后照样做同构题。21:00 以后（notebook.isLate）它是最上面的大按钮。
-//             先试再讲证据更强，所以前两级要她自己碰过；选择题没有“改一行”这一级，那一级不用等
+//             “直接讲吧”（DESIGN 第 1 节、3.2 屏 7、7.3）：点了直接 explain，found 'explain'，之后照样做同构题。
+//             21:00 以后（notebook.isLate）它在提示屏上是最上面的大按钮。v0.12 起先自己找、再做一遍、改一行这几屏也有，
+//             不用先自己试过（原来要她改过一次、点过一次二选一才出；Wei 12-14：不拦她，不会就讲）
 //   explain   第 3 级：左右对照 + 3-5 步一步一张 + remember。“懂了，做一道” → sentence；“还是不太懂” → 再给一遍
 //             hint2 和最后一步，卡上记 confused，可以“先收进本子”（不做同构题）或“记下来问老师”；“这题有问题” → 收进问老师
 //   sentence  self_explain 二选一补全“我错在：……”，选错轻轻纠正；mySentence 存补全后的那句
@@ -67,6 +67,16 @@
 //   新导出（纯函数，tests/explain.test.mjs）：noWorkOf、sentenceHead、sentenceOf、askable、askStep、askParams、extraOffer、
 //   pickExtra、extraQuestion、useExtra、extraAttempt、extraSummary、EXTRA_MAX、EXTRA_LEVELS、EXTRA_MAKE、EXTRA_WAIT_MS。
 //   出题、判对错、提示的话用 ui-practice 的 variantQuestion、judge、afterSubmit、praiseLine、missLine、answerText、flagCard、freeVariants。
+//
+// v0.12（Wei 12-14：做了就找错，没做就讲题，不拦她）
+//   没做的题（problem.teach 'blank'，useWork false）：和订正过的一样直接进讲清楚，一步一步点开；开头那句话、给老师的说明
+//             按 teach 换（teachCopy）。'asked'（学校老师批了对，她还是想听）也走这条路。
+//   做了、学校老师还没批（problem.mark 'none'，useWork 不是 false）：先进 check（“我先看看你做得对不对……”），诊断回来
+//             后 herRight（程序先比答案，比不了才看诊断的 her_right）：
+//             做对了 → right（“这道你做对了。”，不建卡，照片上这道记 checkedRight；可以“还是想听讲” → explain）；
+//             做错了 → 有错的那一行进 find，选择题进 hint1，只有答案进 redo，过程没写完进 explain；
+//             程序和诊断说法不一样 → explain（“我们一起对一遍。”）。
+//   步骤多了 check、right；事件多了 teach-anyway。新导出：isUngraded、herRight、teachCopy。
 //
 // 读 ctx.flow.get() 的这些字段（确认屏写）：problem（她确认过的题）、diagnose 的 promise（diagnose / diagnosing /
 // diagnosePromise 任一个名字）或已经回来的 diagnosis、crop（这道题的截图 dataURL，可没有）、source、queue（这一页她挑了
@@ -203,7 +213,30 @@ export const COPY = {
   extraSelfOk: '好。纸上写清楚，考试也是这样写。',
   extraSelfNo: '没关系。照着答案在纸上改一遍。',
   extraTrap: '又是那个坑。',
+  // v0.12：没做的题直接讲；做了没批的先看对不对
+  teachBlank: '这道你还没做。没关系，我一步一步讲给你听。',
+  teachBlankWait: '我先看看这道题，马上一步一步讲给你听……',
+  teachAsked: '好，这道我讲一遍思路。',
+  teachAskedWait: '好，我先想一想这道题怎么讲……',
+  stepsTitle: '一步一步来',
+  checking: '我先看看你做得对不对……',
+  checkFind: '这道有一步不太对。',
+  checkChoice: '这道选得不太对。我们一步一步看。',
+  checkRedo: '这道的答案还不太对。在纸上再做一遍，答案写这里。',
+  checkUnfinished: '这道你还没做完。我接着一步一步讲。',
+  checkTogether: '我们一起对一遍。',
+  rightTitle: '这道你做对了。',
+  rightAnswerIs: '答案是 ',
+  teachAnyway: '还是想听你讲一遍',
 };
+
+// 直接讲的题开头说什么（讲清楚那一屏、等诊断时、给聊天老师的说明）：没做的、她要听讲的、订正过的各一套
+export function teachCopy(problem = {}) {
+  const t = problem && problem.teach;
+  if (t === 'blank') return { lead: COPY.teachBlank, wait: COPY.teachBlankWait, title: COPY.stepsTitle, chat: '这道题她还没做、不会做，正在听一步一步的讲解。' };
+  if (t === 'asked') return { lead: COPY.teachAsked, wait: COPY.teachAskedWait, title: COPY.howTo, chat: '这道题她想听一遍正确思路。' };
+  return { lead: COPY.noWork, wait: COPY.noWorkWait, title: COPY.howTo, chat: '她订正过这道题，选了直接讲正确思路。' };
+}
 
 // ---------------------------------------------------------------- small pure helpers
 
@@ -222,8 +255,12 @@ export function isChoice(problem = {}, diag = null) {
 // no ladder built on them; straight to the explanation of the right way
 export const noWorkOf = (problem = {}) => !!(problem && problem.useWork === false);
 
+// 做了、学校老师还没批：不知道对不对，先看一遍（check），不上来就请她找错
+export const isUngraded = (problem = {}) => !!problem && problem.mark === 'none' && !noWorkOf(problem);
+
 export function entryStep(problem = {}) {
   if (noWorkOf(problem)) return 'explain';
+  if (isUngraded(problem)) return 'check';
   if (isChoice(problem)) return 'hint1';
   return (problem && problem.her_work || []).length ? 'find' : 'redo';
 }
@@ -271,6 +308,21 @@ export function judge(given, { answer = '', kind = '', form = '', trap = '', opt
   const r = check(g, answer, { kind: k, form });
   const isTrap = !!(str(trap) && r.ok === false && check(g, trap, { kind: k, form }).ok === true);
   return { ok: r.ok, reason: r.reason || '', trap: isTrap };
+}
+
+// 学校老师没批的题，她做对了吗：true 对 | false 不对 | null 说不准（程序和诊断的说法不一样，或者都判不了）。
+// 程序先比答案（核对过的 diag.answer）：一样就是对；程序比不了（文字答案）才看诊断的 her_right。
+// 宁可少说一次“做对了”：程序说不一样、诊断说对，算说不准，讲题屏和她一起对一遍
+export function herRight(problem = {}, diag = {}) {
+  const given = str(problem && problem.her_answer);
+  const d = diag || {};
+  if (!given) return false;   // 过程写了一半、没有答案：还没做完
+  const model = d.her_right === true ? true : d.her_right === false ? false : null;
+  let ok = null;
+  if (str(d.answer)) { try { ok = judge(given, { answer: d.answer, kind: d.answer_kind || '', form: d.form || '', options: (problem && problem.options) || [] }).ok; } catch { ok = null; } }
+  if (ok === true) return true;
+  if (ok === false) return model === true ? null : false;
+  return model;
 }
 
 // the keypad's letter keys and the “x =” key, from the expected answer (4a+3b -> a, b; m=5 -> m)
@@ -379,15 +431,14 @@ export const countsForQuota = st => !!st && st.level >= 1 && st.ask !== 'unsure'
 // 轻卡：自己改对（指了位置后改对也算），同构题没有两次都错（现在自己改对的当天不做同构题；v0.3 留下的半路状态还会走到这里）
 export const isLight = st => !!st && (st.found === 'self' || st.found === 'located') && st.twinOk !== false && !st.ask;
 
-// “直接讲吧”出不出、出成什么样。前两级她都自己碰过才出：改过一次（fixTries，选择题没有这一级），
-// 点过一次二选一（这道题的讲解没有二选一时不等）。只在提示屏（hint1、hint2）上，讲清楚那一屏本身就是第 4 级。
+// “直接讲吧”出不出、出成什么样。v0.12（Wei 12-14：不拦她，不会就给她讲）：先自己找、再做一遍、改一行、两级提示，每一屏
+// 都有，不用先自己试过；诊断还没回来也能点（进讲清楚那一屏等）。讲清楚那一屏本身就是第 4 级，不出。
+// 平时是右下角的文字按钮；21:00 以后在提示屏（hint1、hint2）上是最上面的大按钮
 const LADDER = new Set(['hint1', 'hint2']);
+const DIRECT_STEPS = new Set(['find', 'redo', 'fix', 'hint1', 'hint2']);
 export function directOffer(st, diag, problem = {}, { late = false } = {}) {
-  if (!st || !diag || diag.checked === 'unsure' || !LADDER.has(st.step)) return '';
-  const fixed = (Number(st.fixTries) || 0) >= 1 || isChoice(problem, diag);
-  const picked = (st.hint1Pick !== null && st.hint1Pick !== undefined) || !diag.hint1;
-  if (!fixed || !picked) return '';
-  return late ? 'big' : 'text';
+  if (!st || (diag && diag.checked === 'unsure') || !DIRECT_STEPS.has(st.step)) return '';
+  return late && LADDER.has(st.step) ? 'big' : 'text';
 }
 
 // 同坑合并：同一个错因标签、还在练的卡（最近的那张）
@@ -570,7 +621,7 @@ export function sentenceOf(se = {}, noWork = false) {
 const clip = (t, n = 90) => { const s = str(t).replace(/\s+/g, ' '); return s.length > n ? s.slice(0, n) + '…' : s; };
 
 // 哪几屏有右上角的“有问题？问我”：讲题的每一屏。收进本子那一屏用底下那个；拿不准的不讲（CONTRACTS 9），也不接着问
-const ASK_STEPS = new Set(['find', 'redo', 'fix', 'hint1', 'hint2', 'explain', 'sentence', 'twin', 'extra']);
+const ASK_STEPS = new Set(['check', 'right', 'find', 'redo', 'fix', 'hint1', 'hint2', 'explain', 'sentence', 'twin', 'extra']);
 export const askable = st => !!st && ASK_STEPS.has(st.step) && !(st.diagnosis && st.diagnosis.checked === 'unsure');
 
 // 带给老师的一句话（teacher.problemContext 的 step）：她停在讲题的哪一步、那一屏上写着什么。同构题和举一反三的题
@@ -580,6 +631,8 @@ export function askStep(st = {}, problem = {}, { twin = null } = {}) {
   const work = (problem && problem.her_work) || [];
   const doing = (t, given) => `（这道的答案是 ${str(t.answer)}，她还在做，先别直接告诉她${given ? `；她刚才答的是 ${given}，不对` : ''}）`;
   switch (st.step) {
+    case 'check': return '这道题她做了，学校老师还没批，正在等着看自己做得对不对';
+    case 'right': return '这道题她做对了（学校老师还没批，刚核对过答案）';
     case 'find': return '先自己找：她在看自己写的每一行，找从哪一行开始不对';
     case 'redo': return '她在纸上把这道题从头再做一遍';
     case 'fix': {
@@ -591,7 +644,7 @@ export function askStep(st = {}, problem = {}, { twin = null } = {}) {
     case 'hint2':
       return d && str(d.hint2) ? `提示第 2 级：${clip(d.hint2)}。她要从这一步接着做${st.tries ? `，已经做了 ${st.tries} 次还不对` : ''}` : '提示第 2 级，讲解还没出来';
     case 'explain': {
-      const lead = st.noWork ? '她订正过这道题，选了直接讲正确思路。' : '';
+      const lead = noWorkOf(problem) ? teachCopy(problem).chat : st.noWork ? '她做对了这道题，还是想听一遍讲解。' : '';
       const steps = (d && d.explain) || [];
       if (!d) return `${lead}讲清楚这一屏，讲解还没出来`;
       if (st.again) return `${lead}讲清楚：${steps.length} 步都看完了，她说还是不太懂`;
@@ -692,7 +745,7 @@ const freshExtra = () => ({ q: null, making: true, tries: 0, hints: 0, trapHit: 
 // what she confirmed on screen 5: when she goes back and changes the problem, the explanation starts over
 // （v0.6.0：选了“直接讲”也算改了，诊断不一样；没选的签名和以前一样，讲到一半的题不会因为升级重来）
 export const problemSig = (p = {}) => JSON.stringify([p.stem, p.her_work, p.her_answer, p.mark, p.options, p.teacher_note, p.type].map(x => x ?? '')
-  .concat(noWorkOf(p) ? ['no-work'] : []));
+  .concat(noWorkOf(p) ? ['no-work'] : []).concat(p.teach ? ['teach-' + p.teach] : []));
 
 export function initState({ photoId = '', idx = 0, problem = {}, now = new Date().toISOString() } = {}) {
   const noWork = noWorkOf(problem);
@@ -707,7 +760,8 @@ export function initState({ photoId = '', idx = 0, problem = {}, now = new Date(
 
 const note = (tone, text) => ({ tone, text });
 // 讲完的几步：诊断、错误、“这题有问题”都不再改它们。举一反三在收进本子以后，也算讲完了
-const ENDED = new Set(['ask', 'save', 'done', 'extra']);
+// right：没批的题她做对了，不用讲（点“还是想听你讲一遍”才回到 explain）
+const ENDED = new Set(['ask', 'save', 'done', 'extra', 'right']);
 // 这些事件不把屏上那句话（note）清掉：诊断回来、计时、存好了、记下对话 id（她去问我再回来，那句话还在）
 const KEEP_NOTE = new Set(['diag', 'tick', 'saved', 'chat-id']);
 
@@ -733,6 +787,17 @@ function resolvePick(s, d, problem) {
   s.note = note('info', lead + COPY.fixHere);
 }
 
+// 没批的题，诊断回来：做对了就说做对了；没做对，按她写了什么接到找错的那几步
+function resolveCheck(s, d, problem) {
+  const r = herRight(problem, d);
+  if (r === true) { s.step = 'right'; return; }
+  if (r === null) { toExplain(s, COPY.checkTogether); return; }
+  if (isChoice(problem, d)) { s.step = 'hint1'; s.note = note('info', COPY.checkChoice); return; }
+  if (wlOf(d, problem) >= 0) { s.step = 'find'; s.note = note('info', COPY.checkFind); return; }
+  if (str(problem.her_answer)) { s.step = 'redo'; s.note = note('info', COPY.checkRedo); return; }
+  toExplain(s, COPY.checkUnfinished);
+}
+
 // event: { type, at, day, ... }   env: { problem, diag, short, twin }
 //   twin: the twin problem to use (object), null (none: skip it) or undefined (still being made)
 export function reduce(s0, ev = {}, env = {}) {
@@ -749,6 +814,7 @@ export function reduce(s0, ev = {}, env = {}) {
       if (!d || ENDED.has(s.step)) break;
       if (s.step === 'error') { s.step = s.prev || entryStep(problem); s.error = ''; }
       if (d.checked === 'unsure') { s.step = 'ask'; s.ask = 'unsure'; s.note = null; break; }
+      if (s.step === 'check') { resolveCheck(s, d, problem); break; }
       if ((s.step === 'find' || s.step === 'redo') && !s.fixTries && isChoice(problem, d)) { s.step = 'hint1'; break; }
       if (s.step === 'find' && s.picked !== null) resolvePick(s, d, problem);
       break;
@@ -803,6 +869,13 @@ export function reduce(s0, ev = {}, env = {}) {
     case 'direct': {   // “直接讲吧”：跳到讲清楚（第 4 级），之后照样一句话和同构题
       if (!directOffer(s, d, problem)) break;
       s.direct = true;
+      s.found = 'explain';
+      toExplain(s);
+      break;
+    }
+    case 'teach-anyway': {   // 做对了，还是想听一遍：直接讲清楚，之后照样说关键一步、做同构题
+      if (s.step !== 'right' || !d) break;
+      s.noWork = true;
       s.found = 'explain';
       toExplain(s);
       break;
@@ -1092,6 +1165,7 @@ export function createExplain(ctx) {
     flowSet({ explain: { ...c.st, problem: c.problem } });   // the problem too: after a reload the photo may already be gone
     render();
     if ((c.st.step === 'save' || c.st.step === 'ask') && !c.saving && !c.saveFailed) saveCard(c);
+    if (c.st.step === 'right' && prev.step !== 'right') markRight(c);
     extraEffects(c, prev);
   }
 
@@ -1227,6 +1301,18 @@ export function createExplain(ctx) {
       c.saveFailed = true;
       if (cur === c) render(true);
     }
+  }
+
+  // 没批的题她做对了：不建卡，在照片上这道题记 checkedRight（“这一页的题”写“做对了”，不再默认勾上）
+  async function markRight(c) {
+    try {
+      const photo = await getPhoto(c.photoId);
+      if (!photo || !photo.page || !Array.isArray(photo.page.problems)) return;
+      const problems = photo.page.problems.map(q => (q && q.idx === c.idx ? { ...q, checkedRight: true } : q));
+      const next = { ...photo, page: { ...photo.page, problems } };
+      await store().put('photos', next);
+      c.photo = next;
+    } catch (e) { console.warn('photo', e); }
   }
 
   // the background pool: never bothers her; a failure leaves the card as it is (practice makes new ones when it needs).
@@ -1456,9 +1542,10 @@ export function createExplain(ctx) {
     }
     return null;
   }
-  // 提示屏（第 2、3 级）都套这一层：晚上大按钮放最上面，平时文字按钮放最下面
+  // 提示屏（第 2、3 级）和先自己找、再做一遍、改一行都套这一层：晚上大按钮放最上面，平时文字按钮放最下面。
+  // 分拣时不出（分拣只问她自己能不能改对，那里有“这道我先不改”）
   function withDirect(c, parts) {
-    const kind = directKind(c);
+    const kind = triageOn() ? '' : directKind(c);
     if (kind === 'big') return [directEl(c, kind), ...parts];
     if (kind === 'text') return [...parts, directEl(c, kind)];
     return parts;
@@ -1468,7 +1555,7 @@ export function createExplain(ctx) {
     return h('div', { className: 'ex-flag-row' }, h('button', { type: 'button', className: 'text-btn ex-flag', text: COPY.flag, on: { click: () => dispatch({ type: 'flag', q }) } }));
   }
 
-  const HEAD_STEPS = new Set(['find', 'redo', 'fix', 'hint1', 'hint2', 'explain', 'error']);
+  const HEAD_STEPS = new Set(['check', 'right', 'find', 'redo', 'fix', 'hint1', 'hint2', 'explain', 'error']);
   function renderHead(c) {
     const p = c.problem;
     if (!HEAD_STEPS.has(c.st.step)) { head.replaceChildren(); head.hidden = true; return; }
@@ -1531,14 +1618,24 @@ export function createExplain(ctx) {
   function stepView(c) {
     const st = c.st, d = st.diagnosis, p = c.problem;
     switch (st.step) {
+      case 'check':   // 做了、学校老师还没批：等诊断，回来就知道她做得对不对
+        return [
+          h('h1', { className: 'ex-q', text: COPY.checking }),
+          (p.her_work || []).length ? workLines(c) : str(p.her_answer) ? h('p', { className: 'ex-instr' }, COPY.myAnswer + '：', mathText(asMath(p.her_answer))) : null,
+          skBars([88, 64]),
+          funOf(c),
+        ];
+      case 'right': return rightView(c);
       case 'find':
         return [
+          st.picked === null ? noteEl(st.note) : null,   // 没批的题核对完说的那句（“这道有一步不太对。”）放在最上面
           h('h1', { className: 'ex-q', text: (p.mark === 'half' ? COPY.half : '') + COPY.find }),
           workLines(c, { pickable: true }),
-          noteEl(st.note),
+          st.picked === null ? null : noteEl(st.note),
           h('div', { className: 'btn-row' }, h('button', { type: 'button', className: 'text-btn ex-none' + (st.picked === 'none' ? ' on' : ''),
             text: COPY.cantSee, disabled: st.picked !== null, on: { click: () => dispatch({ type: 'pick', line: 'none' }) } })),
           triageSkipBtn(c),
+          ...withDirect(c, []),
         ];
       case 'redo':
         return [
@@ -1546,6 +1643,7 @@ export function createExplain(ctx) {
           (p.her_work || []).length ? workLines(c) : str(p.her_answer) ? h('p', { className: 'ex-instr' }, COPY.herOld, mathText(asMath(p.her_answer))) : null,
           answerBox(c, 'orig'),
           triageSkipBtn(c),
+          ...withDirect(c, []),
         ];
       case 'fix': {
         const wl = wlOf(d, p);
@@ -1554,6 +1652,7 @@ export function createExplain(ctx) {
           workLines(c, { mark: wl }),
           answerBox(c, 'orig'),
           triageSkipBtn(c),
+          ...withDirect(c, []),
         ];
       }
       case 'hint1': {
@@ -1625,7 +1724,8 @@ export function createExplain(ctx) {
   function explainView(c) {
     const st = c.st, p = c.problem;
     // 订正过、直接讲：一进来就是这一屏，诊断还没回来时先说一句、放两条灰条（底下那行“我也在看这道题……”照旧）
-    if (!st.diagnosis) return [h('h1', { className: 'ex-q', text: st.noWork ? COPY.noWorkWait : COPY.looking }), skBars([88, 64, 72]), funOf(c)];
+    const tc = teachCopy(p);
+    if (!st.diagnosis) return [h('h1', { className: 'ex-q', text: st.noWork ? tc.wait : COPY.looking }), skBars([88, 64, 72]), funOf(c)];
     const d = st.diagnosis;
     const cv = contrast(p, d);
     // 核对没能确认（核对失败、核对的模型拿不准、文字答案比不了）：照样讲，提一句她可以说（Wei 10-25）
@@ -1642,7 +1742,7 @@ export function createExplain(ctx) {
         d.visual && d.visual.at === i ? vizOf(c, d) : null))) : null;
     const out = cv.only
       // 只有正确的一栏：先一步步讲思路，全部点开以后再给完整过程
-      ? [noteEl(st.note), soft, h('p', { className: 'ex-instr ex-nowork', text: COPY.noWork }), h('h2', { className: 'sec-h ex-sec', text: COPY.howTo }), stepList,
+      ? [noteEl(st.note), soft, h('p', { className: 'ex-instr ex-nowork', text: tc.lead }), h('h2', { className: 'sec-h ex-sec', text: tc.title }), stepList,
         allShown ? h('div', { className: 'ex-solo' }, h('p', { className: 'label', text: cv.rightLabel }),
           cv.right.map(r => h('p', { className: 'ex-vs-line' }, mathText(r.text)))) : null]
       : [noteEl(st.note), soft, h('h2', { className: 'sec-h ex-sec', text: COPY.keyStep }),
@@ -1760,6 +1860,24 @@ export function createExplain(ctx) {
     ];
   }
 
+  // 没批的题她做对了：说一句、给答案；接着下一道或回这一页；想听的话照样讲
+  function rightView(c) {
+    const d = c.st.diagnosis || {};
+    const { next, rest } = nextInQueue(flowGet().queue, c.photoId, c.idx);
+    const toPage = () => { flowSet({ explain: null }); cur = null; ctx.go('page', { photoId: c.photoId }); };
+    return [
+      h('div', { className: 'ex-done reveal' },
+        h('h1', { className: 'ex-done-title', text: COPY.rightTitle }),
+        str(d.answer) ? h('p', { className: 'ex-done-line' }, COPY.rightAnswerIs, mathText(answerText(d))) : null),
+      triageOn() ? h('p', { className: 'small ex-triage', text: next ? progressLine(flowGet().triage, rest.length) : finishLine(flowGet().triage) }) : null,
+      h('div', { className: 'btn-row' },
+        next ? h('button', { type: 'button', className: 'btn', text: COPY.nextOne, on: { click: () => goNext(c, next, rest) } })
+          : h('button', { type: 'button', className: 'btn', text: COPY.backToPage, on: { click: toPage } }),
+        h('button', { type: 'button', className: 'text-btn accent', text: COPY.teachAnyway, on: { click: () => dispatch({ type: 'teach-anyway' }) } }),
+        h('button', { type: 'button', className: 'text-btn', text: COPY.stop, on: { click: () => stopToday(c) } })),
+    ];
+  }
+
   // 举一反三的一道题：题目、题下面的提示、小键盘；做完了是一句话（没做对的给答案和过程），再问“再来一道”还是“够了”
   function extraView(c) {
     const e = c.st.extra || {};
@@ -1841,7 +1959,7 @@ export function createExplain(ctx) {
     const c = cur;
     render(true);
     ensureCrop(c);
-    if (c.st.step === 'done') return;
+    if (c.st.step === 'done' || c.st.step === 'right') return;
     if (c.st.step === 'extra') { ensureExtra(c); return; }   // 举一反三：从问我回来，或者重新打开后接着出题、要提示
     if ((c.st.step === 'save' || c.st.step === 'ask') && !c.saving) { saveCard(c); return; }
     if (c.st.step !== 'error') ensureDiag(c);

@@ -10,18 +10,22 @@
 //          JPEG，黑条画死在像素里。发出去的、存下来的都是这一张；没涂黑的原图只在内存里，涂完马上丢掉。
 //     屏 3 等识别：ctx.pipeline.readPhoto，8 到 12 秒。等的时候请她想“最想弄懂哪道”，轮换拍照小贴士，一条细进度线。
 //          失败：kidMessage(err, { where: 'photo' })，能重试的给“再试一次”（不用重拍，涂黑的照片还在内存里）。
-//          成功：没认出题或全看不清 → 请她靠近重拍；没批改 → 拦下（这两种照片都不存）；
+//          成功：没认出题或全看不清 → 请她靠近重拍（这种照片不存）；学校老师没批改的页照常往下走（v0.12，Wei 12-14：
+//          不拦她，做了的帮她看对不对，没做的一步一步讲）；
 //          否则 rotation 不为 0 先 image.rotate 转正，存 photos（CONTRACTS 12，另存 turned: true），go('page', { photoId })。
 //     params { retake: true, photoId, idx }：屏 5 的“重拍这道”。认出来的内容并进原来那一题（mergeRetake），
 //          近照存成 photo.recrops[idx]（dataURL），然后 go('confirm', { photoId, idx })。
 //   createPage(ctx) -> { show({ photoId }), hide() }           路由 'page'，#view-page，屏 4 这页的题
-//     每道题：题号、批改、按 pipeline.boxToRect 裁的小截图；默认勾打叉和半对的。讲过的（items 里有这页这题的卡）、
-//     问老师的不能再勾。今天的名额（kv 'quota'，上学日 2 道、周末 5 道）不够时，前几道今天讲，其余标“待讲”，
-//     “先讲这道”把一道提到最前。“开始讲第 X 题”：其余勾上的进 kv 'pending'，flow.queue 记下今天还要讲的，去 confirm。
+//     每道题：题号、批改（没批的写“没批”，没做的写“没做”）、按 pipeline.boxToRect 裁的小截图；默认勾打叉和半对的，
+//     一页只有一道题时默认勾上它。讲过的（items 里有这页这题的卡）、问老师的不能再勾。没有每天几道的名额（v0.12 去掉）：
+//     勾几道讲几道。“开始讲第 X 题”：其余勾上的进 kv 'pending'（中途走掉不丢），flow.queue 记下接着要讲的，去 confirm。
 //     订正过的题（识别的 corrected，或她在屏 5 选了“我已经订正过了”）题号后面一个小标“订正过”（showCorrected）。
 //   createConfirm(ctx) -> { show({ photoId, idx }), hide() }  路由 'confirm'，#view-confirm，屏 5 我看到的题对吗
 //     题目、她写的每一行、她的答案、老师批改（错 / 半对 / 对，可改）、老师写的字；带 [?] 的黄底。点哪一行改哪一行：
 //     答案用 keypad.js 的 createAnswer（kind 'expr'，没有 keypad.js 或答案里有中文时用普通输入框），其余用输入框。
+//     v0.12 三种讲法（teachOf、useWorkOf）：她写了过程或答案 = 找错（学校老师没批的，讲题屏先看她做得对不对）；
+//     没写过程也没写答案 = 没做，直接一步一步讲（按钮是“对，讲给我听”，不用选批改）；学校老师批了对的，多一个
+//     “我还是想听你讲”。不再因为没选批改把她拦下。
 //     “对，就是这样”：先 doubtCheck（程序算出的答案等于她的答案、老师却批错），是就问“是我看错了你的字，还是老师批错了？”，
 //     选“我觉得我是对的”建一张 status 'ask' 的卡（askCard）进问老师，回这页。否则把确认后的题写进 flow，
 //     **立刻**调 ctx.pipeline.diagnose(problem, 这道题的截图) 并把 promise 放进 flow.diagnosing，go('explain', { photoId, idx })。
@@ -46,7 +50,7 @@
 // - 名字要在发出去之前从像素里消失（调研 04 发现 29），所以先遮再识别，遮的是原图一次画出来的 JPEG，不是盖一层 CSS。
 // - 识别会把 1 认成 7、把半对认成错（bakeoff），第 5 屏不能跳；程序能算的题先算一遍，防止把老师批错的题当错题讲。
 // - 等识别的 10 秒让她先想“最想弄懂哪道”，等会儿第 4 屏她就知道挑哪道（设计 C 3.1）。
-// - 名额只挡“需要讲解的新题”，挡下来的进待讲，不丢。
+// - 不拦她（Wei 12-14）：没批改的页、没做的题、批了对的题都能讲；没有每天几道的上限。她自己想以后再讲，点“先放进待讲”。
 import { h, icon, mathText, skBars } from './ui-dom.js';
 import { createWaitFun } from './waitfun.js';
 import { plain } from './mathview.js';
@@ -71,7 +75,7 @@ export const READ_SLOW_MS = 20000;     // 超过这个说一句“网有点慢�
 // 孩子看到的字：中文，弯引号，不用破折号和感叹号，句子短；App 自称“我”，真老师一律叫“学校老师”（v0.3.1，DESIGN 第 2 节）。
 export const COPY = {
   startTitle: '拍错题',
-  startLede: '拍学校老师批改过的那一页。我只讲学校老师批改过的错题。',
+  startLede: '拍一页作业或卷子。做错的，我帮你找错在哪；还没做、不会做的，我一步一步讲给你听。',
   retakeTitle: '重拍这一道',
   retakeLede: '离近一点，让这道题占满屏幕。旁边没有名字的话，黑条拖到空白的地方就行。',
   tips: [forDevice('纸铺平，iPad 正对着纸。'), '光线亮一点，别让影子挡住字。', '一次拍一页，整页都拍进来。'],
@@ -92,7 +96,7 @@ export const COPY = {
   readTitle: '我在看这一页',
   readTime: '大约 10 秒。',
   readSlow: '网有点慢，再等一会儿。',
-  readAsk: '趁这会儿想一想：学校老师批过的那几道，你最想弄懂哪道？等会儿先讲它。',
+  readAsk: '趁这会儿想一想：这一页你最想弄懂哪道？等会儿先讲它。',
   tipLabel: '拍照小贴士',
   waitTips: [forDevice('纸铺平，iPad 正对着纸，字就不会斜。'), '光从侧面来，影子就不会挡住字。', '离近一点，让题目占满屏幕。', '一页拍一张就够，不用连拍。'],
   stopWaiting: '不等了',
@@ -103,21 +107,15 @@ export const COPY = {
   homeBack: '首页',
   unclearTitle: '这张有点看不清',
   unclear: forDevice('纸铺平、iPad 正对、别挡光，靠近一点再拍一次。'),
-  ungradedTitle: '这页学校老师还没批改',
-  ungraded: '做完、学校老师批过之后再拍，我们一起看错在哪。',
   shootAgain: '再拍一张',
   otherPage: '拍另一页',
   saving: '正在存…',
   saveFail: '没存上，再试一次。',
   pageTitle: '这一页的题',
-  pageSub: src => `${src || '这一页'} · 学校老师批过了`,
+  pageSub: (src, graded = true) => `${src || '这一页'}${graded ? ' · 学校老师批过了' : ''}`,
   personal: '照片里好像还有名字，下次黑条拉低一点。',
-  missed: '学校老师批的错题漏勾了？点一下就勾上。',
-  noWrong: '这一页没有打叉的题。漏勾的错题，点一下就勾上。',
-  left: n => `今天还能讲 ${n} 道。`,
-  noneLeft: '今天的新题讲够了。勾上的题放进待讲，明天接着讲。',
-  overQuota: (n, m) => `今天讲 ${n} 道，你挑最想弄懂的。其余 ${m} 道放进待讲，以后每天接着讲。`,
-  promote: '先讲这道',
+  missed: '别的题也想听？点一下就勾上。',
+  noWrong: '想让我讲哪道，点一下勾上。没做的我一步一步讲，做了的我帮你看对不对。',
   start: label => `开始讲${label}`,
   pickSome: '勾上要讲的题',
   later: '先放进待讲',
@@ -125,8 +123,10 @@ export const COPY = {
   laterDone: '放进待讲了，以后接着讲。',
   allDone: '这一页的错题都看过了。',
   photoGone: '这一页找不到了，再拍一次吧。',
-  st: { card: '讲过了', ask: '我的问题', pending: '在待讲里', today: '今天讲', later: '待讲' },
+  st: { card: '讲过了', ask: '我的问题', pending: '在待讲里' },
   marks: { wrong: '错', half: '半对', right: '对', none: '没批' },
+  notDone: '没做',
+  checkedRight: '做对了',
   confirmTitle: label => `我看到的${label}是这样，对吗？`,
   backShort: '返回',
   noStem: '（没看清，点一下补上）',
@@ -140,7 +140,11 @@ export const COPY = {
   mark: '学校老师批的',
   note: '学校老师写的',
   nowMark: m => `现在选的：${m}`,
-  pickMark: '学校老师批的是哪种？先选一个。',
+  noMark: '学校老师还没批。我先看看你做得对不对。',
+  // v0.12：没做的题直接讲；批了对的也可以听讲
+  blankNote: '这道你还没做。没关系，我一步一步讲给你听。',
+  teachGo: '对，讲给我听',
+  teachAnyway: '我还是想听你讲',
   unclearHint: '黄底的字我没看清，点一下就能改。',
   editHint: '点你想改的那一行。',
   finishEdit: '先点“好了”，改的字才算数。',
@@ -163,7 +167,10 @@ export const COPY = {
   useWorkQ: '这道题怎么讲？',
   useWorkYes: '按我原来写的找错',
   useWorkNo: '我已经订正过了，直接讲正确思路',
+  useWorkCheck: '看看我做得对不对',
+  useWorkTeach: '不看我写的，直接讲这道题',
   folded: '订正过的过程，这次不看。',
+  foldedPlain: '你写的过程，这次不看。',
   peek: '看一眼',
   unpeek: '收起',
   answerPh: '你的答案',
@@ -217,23 +224,13 @@ export function rememberBand(saved, source, band) {
 }
 export const sourceOf = saved => (saved && SOURCES.includes(saved.source) ? saved.source : SOURCES[0]);
 
-// 今天的新讲名额（CONTRACTS 12、设计 C 4.4）：上学日 2 道，周末 5 道。day 是 'YYYY-MM-DD'
-export function dailyLimit(day) {
-  const [y, m, d] = String(day || '').split('-').map(Number);
-  const wd = new Date(y, (m || 1) - 1, d || 1).getDay();
-  return wd === 0 || wd === 6 ? 5 : 2;
-}
-const usedOn = (quota, day) => (quota && quota.day === day ? Math.max(0, Math.floor(num(quota.used, 0))) : 0);
-export const quotaLeft = (quota, day) => Math.max(0, dailyLimit(day) - usedOn(quota, day));
-// 讲完一道需要讲解的新题时调（ui-explain）：返回新的 kv 'quota'。自己改对的不调
-export const useQuota = (quota, day, n = 1) => ({ day, used: usedOn(quota, day) + n });
-
-// 识别结果能不能往下走：'empty' 一道题也没认出 | 'unclear' 每道都有看不清的 | 'ungraded' 没批改 | 'ok'
+// 识别结果能不能往下走：'empty' 一道题也没认出 | 'unclear' 每道题的题目都没看清 | 'ok'
+// v0.12（Wei 12-14：不拦她）：学校老师没批改的页照常往下走；题目看清了、只是她写的字有几处没看清的，也往下走，
+// 第 5 屏标黄、点一下就能改
 export function pageVerdict(page) {
   const ps = page && Array.isArray(page.problems) ? page.problems : [];
   if (!ps.length) return 'empty';
-  if (ps.every(p => p && p.unclear)) return 'unclear';
-  if (!page.graded) return 'ungraded';
+  if (ps.every(p => p && p.unclear && (!String(p.stem ?? '').trim() || hasUnclear(p.stem)))) return 'unclear';
   return 'ok';
 }
 
@@ -244,8 +241,11 @@ export function numberLabel(p) {
   if (n) return `第 ${n} 题`;
   return Number.isInteger(p && p.idx) ? `第 ${p.idx + 1} 道` : '这道题';
 }
-// “错”“半对（-2）”“对”“没批”：半对且老师只写了扣几分时带上
+// “错”“半对（-2）”“对”“没批”“没做”“做对了”：半对且老师只写了扣几分时带上；没批改又没写过程和答案的是“没做”；
+// 没批改、讲题屏核对过她做对了的（checkedRight）是“做对了”
 export function markLabel(p) {
+  if (p && p.checkedRight && !['wrong', 'half', 'right'].includes(p.mark)) return COPY.checkedRight;
+  if (p && !['wrong', 'half', 'right'].includes(p.mark) && !attempted(p)) return COPY.notDone;
   const base = COPY.marks[p && p.mark] || COPY.marks.none;
   const note = String((p && p.teacher_note) || '').split('\n')[0].trim();
   if (p && p.mark === 'half' && /^[-−]\s*\d+(\.\d+)?\s*分?$/.test(note)) return `${base}（${note.replace('−', '-').replace(/\s+/g, '')}）`;
@@ -253,7 +253,7 @@ export function markLabel(p) {
 }
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 export const circled = i => CIRCLED[i] || `(${i + 1})`;
-export const hasUnclear = s => /\[\?\]/.test(String(s ?? ''));
+export function hasUnclear(s) { return /\[\?\]/.test(String(s ?? '')); }
 
 // 这页哪些题已经有了着落：{ idx: 'card' | 'ask' }，看 items 里这张照片的卡（卡的 problem.idx，同坑合并挂上的 originals），
 // 再加上 photo.done（ui-explain 收进本子后在照片上记的 [idx]）
@@ -274,7 +274,8 @@ export function handledMap(items, photoId, done = []) {
   return m;
 }
 
-// 第 4 屏默认勾哪些（按顺序）：从这页回来时接着 flow.queue；否则打叉、半对、还没着落、不在待讲里的
+// 第 4 屏默认勾哪些（按顺序）：从这页回来时接着 flow.queue；否则打叉、半对、还没着落、不在待讲里的。
+// 一页只有一道题（她凑近拍了一道）：不管批没批，默认勾上它
 export function defaultPicks(page, { handled = {}, pending = new Set(), queue = null } = {}) {
   const ps = page && Array.isArray(page.problems) ? page.problems : [];
   const has = i => ps.some(p => p.idx === i);
@@ -282,14 +283,12 @@ export function defaultPicks(page, { handled = {}, pending = new Set(), queue = 
     const q = queue.filter((i, k) => has(i) && !handled[i] && queue.indexOf(i) === k);
     if (q.length) return q;
   }
-  return ps.filter(p => (p.mark === 'wrong' || p.mark === 'half') && !handled[p.idx] && !pending.has(p.idx)).map(p => p.idx);
+  const open = p => !handled[p.idx] && !pending.has(p.idx);
+  if (ps.length === 1 && open(ps[0]) && !ps[0].checkedRight) return [ps[0].idx];
+  return ps.filter(p => (p.mark === 'wrong' || p.mark === 'half') && open(p)).map(p => p.idx);
 }
 export const togglePick = (order, idx) => (order.includes(idx) ? order.filter(i => i !== idx) : [...order, idx]);
 export const promotePick = (order, idx) => [idx, ...order.filter(i => i !== idx)];
-export function splitPicks(order, left) {
-  const n = Math.max(0, Math.floor(num(left, 0)));
-  return { today: order.slice(0, n), later: order.slice(n) };
-}
 
 // kv 'pending'（待讲）：[{ photoId, idx, at }]，同一道题只有一条；按给的顺序排在后面（at 依次加 1 毫秒）
 export function addPending(list, entries, now = Date.now()) {
@@ -308,16 +307,28 @@ export const pendingFor = (list, photoId) => new Set((Array.isArray(list) ? list
 // 屏 5 的两选一（v0.6.0）：“按我原来写的找错”还是“我已经订正过了，直接讲正确思路”。卷子订正过以后再拍，
 // 照片上是改过的步骤，不是她当时的想法；照着它找错会讲偏（Emma 10-25 的反馈）。
 // 问不问：她写了过程才问；订正过、只写了答案的也问（改过的答案同样不是当时的）；学校老师批了对的不问
-const filled = s => String(s ?? '').trim() !== '';
+function filled(s) { return String(s ?? '').trim() !== ''; }
 export const askUseWork = p => !!p && p.mark !== 'right'
   && ((Array.isArray(p.her_work) && p.her_work.some(filled)) || (!!p.corrected && filled(p.her_answer)));
-// 选的是哪个（problem.useWork）：她点过的照旧；没点过时识别出订正过（corrected）默认“直接讲”，否则“按原来写的找错”。不问的题都是 true
+// v0.12（Wei 12-14）：做了就找错，没做就讲题。她做没做：写了过程或者写了答案
+export function attempted(p) { return !!p && ((Array.isArray(p.her_work) && p.her_work.some(filled)) || filled(p.her_answer)); }
+// 这道题直接讲吗：'blank' 没做（没写过程也没写答案），一步一步讲 | 'asked' 她自己要听讲（学校老师批了对，她点了
+// “我还是想听你讲”）| '' 照常找错
+export function teachOf(p) {
+  if (!p) return '';
+  if (!attempted(p)) return 'blank';
+  return p.teach === 'asked' ? 'asked' : '';
+}
+// 选的是哪个（problem.useWork）：直接讲的题（teachOf）一律 false；她点过的照旧；没点过时识别出订正过（corrected）默认
+// “直接讲”，否则“按原来写的找错”。其余不问的题都是 true
 export function useWorkOf(p) {
+  if (teachOf(p)) return false;
   if (!askUseWork(p)) return true;
   return typeof p.useWork === 'boolean' ? p.useWork : !p.corrected;
 }
 // 第 4 屏题号后面的小标“订正过”：识别出订正过，或她在第 5 屏选了“我已经订正过了”
-export const showCorrected = p => !!p && (!!p.corrected || p.useWork === false);
+// （没做的题、没批的题选了直接讲，useWork 也是 false，但那不是订正：只有学校老师批了错、她写了东西的才算）
+export const showCorrected = p => !!p && (!!p.corrected || (p.useWork === false && attempted(p) && (p.mark === 'wrong' || p.mark === 'half')));
 
 // 程序先算（设计 C 3.2 第 5 屏）：老师批“错”，程序算出的答案却和她的一样，就要先问她。
 // 选了“直接讲正确思路”的不问：订正后的答案本来就该是对的
@@ -372,11 +383,13 @@ export function mergeRetake(old, fresh) {
   };
 }
 
-// 交给 diagnose 和 flow 的那一份：她核对过，所以 unclear 去掉；useWork 定下来（true / false），随 flow 到讲题屏、存进卡
+// 交给 diagnose 和 flow 的那一份：她核对过，所以 unclear 去掉；useWork（true / false）和 teach（'' | 'blank' | 'asked'）
+// 定下来，随 flow 到讲题屏、存进卡
 export function confirmedProblem(p) {
   const q = JSON.parse(JSON.stringify(p || {}));
   q.unclear = [q.stem, q.her_answer, q.teacher_note, ...(q.her_work || [])].some(hasUnclear);
   q.confirmed = true;
+  q.teach = teachOf(q);
   q.useWork = useWorkOf(q);
   return q;
 }
@@ -618,8 +631,7 @@ export function createCapture(ctx) {
     stopTimers();
     lastPage = page;
     verdict = pageVerdict(page);
-    const blocked = retake ? verdict === 'empty' || verdict === 'unclear' : verdict !== 'ok';
-    if (blocked) { stage = 'blocked'; render(); return; }
+    if (verdict !== 'ok') { stage = 'blocked'; render(); return; }
     store(my);
   }
 
@@ -819,18 +831,18 @@ export function createCapture(ctx) {
     ];
   }
 
+  // 没认出题，或者每道题的题目都没看清：请她再拍一张（没批改的页不拦，v0.12）
   function blockedView() {
-    const ungraded = verdict === 'ungraded';
-    const title = ungraded ? COPY.ungradedTitle : COPY.unclearTitle;
+    const title = COPY.unclearTitle;
     return [
       navbar({ backLabel: COPY.homeBack, onBack: goHome, title }),
       h('div', { className: 'page cap-page' },
         h('h1', { className: 'page-title', text: title }),
-        h('p', { className: 'cap-lede', text: ungraded ? COPY.ungraded : COPY.unclear }),
+        h('p', { className: 'cap-lede', text: COPY.unclear }),
         h('div', { className: 'cap-actions' },
-          ungraded ? btn(COPY.home, goHome, 'btn cap-main') : btn(COPY.shootAgain, () => { again(); pickCam(); }, 'btn cap-main'),
-          ungraded ? btn(COPY.otherPage, again, 'text-btn accent') : btn(COPY.album, () => { again(); pickAlbum(); }, 'text-btn accent'),
-          ungraded ? null : btn(COPY.home, goHome, 'text-btn'))),
+          btn(COPY.shootAgain, () => { again(); pickCam(); }, 'btn cap-main'),
+          btn(COPY.album, () => { again(); pickAlbum(); }, 'text-btn accent'),
+          btn(COPY.home, goHome, 'text-btn'))),
     ];
   }
 
@@ -871,7 +883,7 @@ export function createCapture(ctx) {
 
 export function createPage(ctx) {
   let el = null, open = false, gen = 0;
-  let photo = null, handled = {}, pend = new Set(), order = [], left = 0;
+  let photo = null, handled = {}, pend = new Set(), order = [];
 
   async function load(photoId) {
     const my = ++gen;
@@ -889,7 +901,6 @@ export function createPage(ctx) {
     pend = pendingFor(pending, photo.id);
     const f = flowNow(ctx);
     order = defaultPicks(photo.page, { handled, pending: pend, queue: f.photoId === photo.id ? f.queue : null });
-    left = quotaLeft(kvPeek(ctx, KV_QUOTA, null), todayOf(ctx));
     markDone();
     render();
   }
@@ -916,14 +927,14 @@ export function createPage(ctx) {
     const list = await kvGet(ctx, KV_PENDING, []);
     await kvSet(ctx, KV_PENDING, addPending(list, idxs.map(idx => ({ photoId: photo.id, idx }))));
   }
+  // 勾了几道讲几道（v0.12 去掉每天的名额）：第一道现在讲，其余先记进待讲（中途走掉不丢），讲完一道接着下一道
   async function startNow() {
-    const { today, later } = splitPicks(order, left);
-    if (!today.length) return;
-    await savePending([...today.slice(1), ...later]);
-    try { flowOf(ctx).set({ stage: 'page', photoId: photo.id, queue: today.slice(1), triage: false }); } catch (e) { console.warn('flow', e); }
-    ctx.go('confirm', { photoId: photo.id, idx: today[0] });
+    if (!order.length) return;
+    await savePending(order.slice(1));
+    try { flowOf(ctx).set({ stage: 'page', photoId: photo.id, queue: order.slice(1), triage: false }); } catch (e) { console.warn('flow', e); }
+    ctx.go('confirm', { photoId: photo.id, idx: order[0] });
   }
-  // 分拣（DESIGN 4.9）：勾上的全都过一遍“自己改”，不看今天的名额；自己改对的轻卡不占名额，改不出来的进待讲
+  // 分拣（DESIGN 4.9）：勾上的全都过一遍“自己改”；自己改对的收成轻卡，改不出来的进待讲
   async function startTriage() {
     const plan = startPlan(order);
     if (!plan) return;
@@ -945,17 +956,14 @@ export function createPage(ctx) {
     const verdict = pageVerdict(photo.page);
     if (verdict !== 'ok') {
       setBar(false);
-      const ungraded = verdict === 'ungraded';
       el.replaceChildren(h('div', { className: 'cap-wrap' },
         navbar({ backLabel: COPY.homeBack, onBack: () => ctx.go('home'), title: COPY.pageTitle }),
         h('div', { className: 'page cap-page' },
-          h('h1', { className: 'page-title', text: ungraded ? COPY.ungradedTitle : COPY.unclearTitle }),
-          h('p', { className: 'cap-lede', text: ungraded ? COPY.ungraded : COPY.unclear }),
+          h('h1', { className: 'page-title', text: COPY.unclearTitle }),
+          h('p', { className: 'cap-lede', text: COPY.unclear }),
           h('div', { className: 'cap-actions' }, btn(COPY.shootAgain, () => ctx.go('capture'), 'btn cap-main'), btn(COPY.home, () => ctx.go('home'), 'text-btn')))));
       return;
     }
-    const over = order.length > left;
-    const { today } = splitPicks(order, left);
     const open1 = ps.filter(p => !handled[p.idx]);
     const wrongOpen = wrongProblems(photo.page).filter(p => !handled[p.idx]);
     const anyUnpicked = open1.some(p => !order.includes(p.idx));
@@ -963,10 +971,8 @@ export function createPage(ctx) {
 
     const rows = ps.map(p => {
       const st = handled[p.idx];
-      const at = order.indexOf(p.idx);
-      const picked = at >= 0;
-      const isLater = picked && at >= left;
-      const status = st ? COPY.st[st] : picked ? (over || !left ? (isLater ? COPY.st.later : COPY.st.today) : '') : pend.has(p.idx) ? COPY.st.pending : '';
+      const picked = order.includes(p.idx);
+      const status = st ? COPY.st[st] : !picked && pend.has(p.idx) ? COPY.st.pending : '';
       // 有位置框（或近照）的才放小截图的位置；讲过的不用再看
       const canThumb = !st && !!((photo.recrops && photo.recrops[p.idx]) || cropPlan(photo, p.idx).rect);
       const thumbBox = canThumb ? h('span', { className: 'cap-pthumb', 'aria-hidden': 'true' }) : null;
@@ -982,33 +988,26 @@ export function createPage(ctx) {
             status ? h('span', { className: 'tag cap-pst', text: status }) : null),
           p.stem ? mathText(p.stem, { className: 'cap-pstem' }) : null),
         thumbBox);
-      return h('li', { className: 'cap-prow' + (st ? ' done' : '') + (picked ? ' on' : '') + (isLater ? ' later' : '') },
-        pick,
-        isLater && left > 0 ? btn(COPY.promote, () => { order = promotePick(order, p.idx); render(); }, 'text-btn accent cap-promote') : null);
+      return h('li', { className: 'cap-prow' + (st ? ' done' : '') + (picked ? ' on' : '') }, pick);
     });
-
-    let quotaLine;
-    if (!order.length) quotaLine = left ? COPY.left(left) : COPY.noneLeft;
-    else if (!left) quotaLine = COPY.noneLeft;
-    else if (over) quotaLine = COPY.overQuota(left, order.length - left);
-    else quotaLine = COPY.left(left);
 
     const allDone = !wrongOpen.length && !order.length && wrongProblems(photo.page).length > 0;
     const primary = !order.length
       ? btn(COPY.pickSome, () => {}, 'btn cap-go', { disabled: true })
-      : left ? btn(COPY.start(numberLabel(problemOf(photo, today[0]))), startNow, 'btn cap-go') : btn(COPY.allLater, allLater, 'btn cap-go');
-    const secondary = order.length > 0 && left > 0 ? btn(COPY.later, allLater, 'text-btn') : null;
-    const triage = canTriage(order) ? btn(TRIAGE.offer, startTriage, 'text-btn') : null;
+      : btn(COPY.start(numberLabel(problemOf(photo, order[0]))), startNow, 'btn cap-go');
+    const secondary = order.length > 0 ? btn(COPY.later, allLater, 'text-btn') : null;
+    // 分拣是“先自己改一改”：只给学校老师批了错、她写了东西的题；没做的、没批的直接讲
+    const triage = canTriage(order) && order.every(i => { const q = problemOf(photo, i); return q && (q.mark === 'wrong' || q.mark === 'half') && attempted(q); })
+      ? btn(TRIAGE.offer, startTriage, 'text-btn') : null;
 
     el.replaceChildren(h('div', { className: 'cap-wrap' },
       navbar({ backLabel: COPY.homeBack, onBack: () => ctx.go('home'), title: COPY.pageTitle }),
       h('div', { className: 'page cap-page cap-pagelist' },
         h('h1', { className: 'page-title', text: COPY.pageTitle }),
-        h('p', { className: 'cap-sub', text: COPY.pageSub(photo.source) }),
+        h('p', { className: 'cap-sub', text: COPY.pageSub(photo.source, !!photo.page.graded) }),
         allDone ? h('p', { className: 'cap-lede', text: COPY.allDone }) : null,
         h('ul', { className: 'cap-plist' }, rows),
-        anyUnpicked ? h('p', { className: 'small cap-missed', text: wrongProblems(photo.page).length ? COPY.missed : COPY.noWrong }) : null,
-        allDone ? null : h('p', { className: 'cap-quota', role: 'status', text: quotaLine }),
+        anyUnpicked ? h('p', { className: order.length ? 'small cap-missed' : 'cap-quota', text: order.length ? COPY.missed : COPY.noWrong }) : null,
         !allDone && triage ? h('p', { className: 'small cap-triage', text: TRIAGE.offerNote }) : null),
       allDone
         ? bottomBar(h('div', { className: 'cap-barrow' }, btn(COPY.otherPage, () => ctx.go('capture'), 'btn cap-go'), btn(COPY.home, () => ctx.go('home'), 'text-btn')))
@@ -1165,20 +1164,21 @@ export function createConfirm(ctx) {
   const slot = (key, i, text, empty) => (editing && editing.key === key && (key !== 'work' || editing.i === i) ? editorEl(key, i) : fieldBtn(key, i, text, empty));
 
   function markSeg() {
-    const segs = ['wrong', 'half', 'right'].map(m => h('button', { type: 'button', 'aria-pressed': String(p.mark === m), text: COPY.marks[m],
+    const segs = ['wrong', 'half', 'right', 'none'].map(m => h('button', { type: 'button', 'aria-pressed': String(p.mark === m), text: COPY.marks[m],
       on: { click: () => {
         if (p.mark === m) return;
         p.edits = [...(p.edits || []), { field: 'mark', from: p.mark, to: m, at: new Date().toISOString() }];
-        p.mark = m; doubt = null; persist(); render();
+        p.mark = m; doubt = null; if (p.teach) delete p.teach; persist(); render();
       } } }));
     return h('div', { className: 'cap-markrow' },
       h('div', { className: 'cap-seg', role: 'group', 'aria-label': COPY.mark }, segs),
-      h('span', { className: 'small', text: COPY.marks[p.mark] && p.mark !== 'none' ? COPY.nowMark(COPY.marks[p.mark]) : COPY.pickMark }));
+      h('span', { className: 'small', text: COPY.marks[p.mark] && p.mark !== 'none' ? COPY.nowMark(COPY.marks[p.mark]) : COPY.noMark }));
   }
 
   // ---------- 两选一：按原来写的找错，还是直接讲正确思路（写进 p.useWork，确认时由 confirmedProblem 定下来）
 
   const folded = () => askUseWork(p) && !useWorkOf(p);
+  const plainChoice = () => !p.corrected && !['wrong', 'half'].includes(p.mark);
   function pickUseWork(val) {
     if (busy || (p.useWork === val && useWorkOf(p) === val)) return;
     if (!val && editing && (editing.key === 'work' || editing.key === 'answer')) closeEditor();
@@ -1196,15 +1196,16 @@ export function createConfirm(ctx) {
     return h('div', { className: 'cap-usework' },
       p.corrected ? h('p', { className: 'cap-fixed-note', text: COPY.correctedSeen }) : null,
       h('p', { className: 'cap-usework-q', id: 'cap-usework-q', text: COPY.useWorkQ }),
+      // 学校老师还没批、也没订正过：两个选项说的是“看看我做得对不对”和“直接讲这道题”
       h('div', { className: 'cap-uw-opts', role: 'radiogroup', 'aria-labelledby': 'cap-usework-q' },
-        opt(true, COPY.useWorkYes), opt(false, COPY.useWorkNo)));
+        plainChoice() ? [opt(true, COPY.useWorkCheck), opt(false, COPY.useWorkTeach)] : [opt(true, COPY.useWorkYes), opt(false, COPY.useWorkNo)]));
   }
   // 选了“直接讲”：她写的过程和答案折成一行、变淡，不用一行行核对；点开只看，不能改
   function foldedRow(work) {
     return h('div', { className: 'cap-dl-row cap-folded' }, h('div', { className: 'cap-dt', text: COPY.work }),
       h('div', { className: 'cap-dd' },
         h('button', { type: 'button', className: 'cap-foldbtn', 'aria-expanded': String(peek), on: { click: () => { peek = !peek; render(); } } },
-          h('span', { className: 'cap-foldtext', text: COPY.folded }),
+          h('span', { className: 'cap-foldtext', text: p.corrected || !plainChoice() ? COPY.folded : COPY.foldedPlain }),
           h('span', { className: 'cap-peek', text: peek ? COPY.unpeek : COPY.peek }),
           icon('chev', 'cap-chev')),
         peek ? h('div', { className: 'cap-peeklist' },
@@ -1216,11 +1217,13 @@ export function createConfirm(ctx) {
 
   // ---------- 三个按钮
 
-  async function yes() {
+  // want 'asked'：学校老师批了对，她点了“我还是想听你讲”
+  async function yes(want = '') {
     if (busy) return;
     if (editing) { say(ctx, COPY.finishEdit); return; }
-    if (!['wrong', 'half', 'right'].includes(p.mark)) { say(ctx, COPY.pickMark); return; }
-    if (p.mark === 'right') {
+    if (want === 'asked') p.teach = 'asked';
+    const teach = teachOf(p);   // 'blank' 没做 | 'asked' 她要听讲 | '' 找错（没批的，讲题屏先看她做得对不对）
+    if (!teach && p.mark === 'right') {
       busy = true;
       p.confirmed = true;
       await persist();
@@ -1230,7 +1233,7 @@ export function createConfirm(ctx) {
       ctx.go('page', { photoId: photo.id });
       return;
     }
-    const d = doubtCheck(p);
+    const d = teach ? { same: false } : doubtCheck(p);
     if (d.same) { doubt = d; render(); return; }
     busy = true;
     render();
@@ -1303,6 +1306,7 @@ export function createConfirm(ctx) {
     const label = numberLabel(p);
     const work = p.her_work || [];
     const ask = askUseWork(p), fold = folded();
+    const blank = teachOf(p) === 'blank';
     const anyUnclear = fold ? [p.stem, p.teacher_note].some(hasUnclear) : p.unclear || [p.stem, p.her_answer, p.teacher_note, ...work].some(hasUnclear);
     cropImgEl = h('img', { alt: `${label}的原题`, on: { click: ev => ev.currentTarget.closest('.cap-crop').classList.toggle('big') } });
     const fig = h('figure', { className: 'cap-crop' }, cropImgEl);
@@ -1319,7 +1323,9 @@ export function createConfirm(ctx) {
         h('div', { className: 'cap-dl-row' }, h('div', { className: 'cap-dt', text: COPY.answer }), h('div', { className: 'cap-dd' }, slot('answer', null, p.her_answer, COPY.noAnswer))),
       ],
       ask ? useWorkChoice() : null,
-      h('div', { className: 'cap-dl-row' }, h('div', { className: 'cap-dt', text: COPY.mark }), h('div', { className: 'cap-dd' }, markSeg())),
+      // 没做的题：不用选批改（学校老师在空着的题上打了叉的，照样显示）
+      blank && !['wrong', 'half', 'right'].includes(p.mark) ? h('p', { className: 'cap-fixed-note cap-blank-note', text: COPY.blankNote })
+        : h('div', { className: 'cap-dl-row' }, h('div', { className: 'cap-dt', text: COPY.mark }), h('div', { className: 'cap-dd' }, markSeg())),
       p.teacher_note ? h('div', { className: 'cap-dl-row' }, h('div', { className: 'cap-dt', text: COPY.note }), h('div', { className: 'cap-dd' }, slot('note', null, p.teacher_note, ''))) : null,
     ];
 
@@ -1330,7 +1336,8 @@ export function createConfirm(ctx) {
           btn(COPY.doubtMine, () => { doubt = null; openEditor('answer', null); }, 'btn quiet', { disabled: busy }),
           btn(COPY.doubtRight, iThinkRight, 'btn quiet', { disabled: busy })))
       : bottomBar(h('div', { className: 'cap-barrow' },
-        btn(p.mark === 'right' ? COPY.rightSkip : COPY.yes, yes, 'btn cap-go', { disabled: busy }),
+        btn(blank ? COPY.teachGo : p.mark === 'right' && teachOf(p) !== 'asked' ? COPY.rightSkip : COPY.yes, () => yes(), 'btn cap-go', { disabled: busy }),
+        !blank && p.mark === 'right' ? btn(COPY.teachAnyway, () => yes('asked'), 'text-btn accent', { disabled: busy }) : null,
         btn(COPY.editLine, editSomething, 'text-btn accent'),
         btn(COPY.retakeOne, async () => { await persist(); ctx.go('capture', { retake: true, photoId: photo.id, idx }); }, 'text-btn')));
 

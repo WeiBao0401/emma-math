@@ -19,7 +19,7 @@
 //
 // 依赖：无。只放常量，不放 Key、本机路径、学生数据（web/ 是公开仓库）。
 
-export const VERSION = '0.11.2';
+export const VERSION = '0.12.0';
 // 同一份网页也跑在安卓手机壳里（UA 末尾带 " EmmaShell/1.0"）：说到设备的字在那里写“手机”，别处照旧写“iPad”；Node 测试里是 iPad
 export const IN_SHELL = typeof navigator !== 'undefined' && /EmmaShell\//.test((navigator && navigator.userAgent) || '');
 export const DEVICE = IN_SHELL ? '手机' : 'iPad';

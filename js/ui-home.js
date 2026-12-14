@@ -440,7 +440,7 @@ export function createHome(ctx) {
       out.push(h('div', { className: 'home-review' }, h('div', { className: 'sk-bars', 'aria-hidden': 'true' }, [70, 52].map(w => h('i', { style: `width:${w}%` })))));
     } else if (!plan.total) {
       out.push(h('div', { className: 'home-review' },
-        h('p', { className: 'lede home-line', text: '拍下学校老师批改过的那一页，我们把错题一道一道弄明白。' }),
+        h('p', { className: 'lede home-line', text: '拍下作业或卷子。做错的我们一道一道弄明白，不会做的我一步一步讲。' }),
         h('div', { className: 'home-actions' }, capture(true))));
     } else if (plan.reviewCount) {
       // 招呼已经说了今天复习里等她的那道，就不再说“为什么先练这个”，免得一屏两句说同一件事
@@ -449,7 +449,7 @@ export function createHome(ctx) {
         why ? h('p', { className: 'home-why', text: why }) : null,
         h('div', { className: 'home-actions' },
           h('button', { type: 'button', className: 'btn btn-big home-start', text: reviewLabel(plan), on: { click: () => ctx.go('practice', plan.light ? { light: true } : {}) } }))));
-      out.push(h('div', { className: 'home-snap' }, capture(false), h('p', { className: 'small', text: '学校老师发回批改过的作业，随时拍，先放进待讲。' })));
+      out.push(h('div', { className: 'home-snap' }, capture(false), h('p', { className: 'small', text: '做错的题、不会做的题，随时拍给我。' })));
     } else {
       out.push(h('div', { className: 'home-review' },
         h('p', { className: 'lede home-line' }, withNumbers(reviewLine(plan, t))),

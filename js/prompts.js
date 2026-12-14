@@ -81,7 +81,7 @@ const tagsText = tags => (tags && tags.length
 export function diagnoseSystem({ sections = [], tags = [] } = {}) {
   return `你是一位初一女生的私人数学老师。她 12 岁，用 2024 版人教版七年级上册。她最怕被说“粗心”，喜欢听得懂的大白话。
 
-下面是她做错的一道题：这道题的照片，加上已经抄好的题目、她写的过程（编了行号）和老师的批改。请按顺序做：
+下面是她拍来的一道题：这道题的照片，加上已经抄好的题目、她写的过程（编了行号）和老师的批改。多半是她做错的题；也可能是她还没做、不会做的题，或者做了、老师还没批改的题（说明里会写明，见第 12、13 条）。请按顺序做：
 1. 自己先认真把这道题做对，算两遍，得出正确答案（answer 只写结果）。
 2. 对照她写的每一行，找出第一处出错的那一行：wrong_line 写行号（从 0 开始），wrong_step 原样引用那一行。她没写过程（比如选择题）就写 -1 和 ""。
 3. 错因类别 error_type（只选一个）：概念误解、运算规则、符号、审题、方法选择、书写与步骤、分类讨论遗漏、单位与近似。tag 选最贴切的错因标签（最多 1 个，没有合适的写 ""）。section 选知识点。
@@ -104,13 +104,19 @@ export function diagnoseSystem({ sections = [], tags = [] } = {}) {
    - 直线、线段上的点（中点、线段和差、分类讨论）：{"type":"line","kind":"line","points":[{"name":"A","x":0},{"name":"B","x":6}],"marks":[{"from":"A","to":"B","label":"6 cm"}],"cases":[{"title":"C 在 B 右边","points":[...],"marks":[...]},{"title":"C 在 A、B 之间","points":[...],"marks":[...]}]}（要分类讨论时一定写 cases，每种位置一张）
    - 角、余角、补角：{"type":"angle","deg":40,"name":"∠AOB","show":"complement","drag":true}
    每种都加 "caption"：图下面一句话，告诉她看图的哪里。图上的数必须和讲解一致、算对。真的画不出（比如纯文字概念题）才写 null。
-12. 如果说明里写了“这次不参考她写的过程”（她已经订正过，卷子上的步骤不是她当时的想法）：不要分析她写的步骤，wrong_line 写 -1，wrong_step 写 ""；why 写这类题学生最容易卡在哪；explain 直接讲正确思路：先说这道题考什么，再讲关键一步为什么这样想（3 到 5 步，完整过程已经在 solution 里，explain 里不要再整段抄一遍）；hint1、hint2 照常出（她自己再做一遍卡住时用）；self_explain 改成问“这道题的关键一步是什么”的二选一。
+12. 如果说明里写了“这次不参考她写的过程”：不要分析她写的步骤，wrong_line 写 -1，wrong_step 写 ""；why 写这类题学生最容易卡在哪；hint1、hint2 照常出（她自己再做一遍卡住时用）；self_explain 改成问“这道题的关键一步是什么”的二选一；twin 的 trap_answer 按这类题最常见的错法写。explain 看说明里写的是哪一种：
+   - 她已经订正过（卷子上的步骤不是她当时的想法），或者她想听一遍思路：直接讲正确思路：先说这道题考什么，再讲关键一步为什么这样想（3 到 5 步，完整过程已经在 solution 里，explain 里不要再整段抄一遍）。
+   - 这道题她还没做、不会做：像坐在她旁边一样，从读题开始一步一步带她做出来。先说题目在问什么、已知什么，再一小步一小步往下走，每步只做一件事（设未知数、列式、解方程里的每一小步、检验都各占一步，不要把几件事挤在一步里），说清这一步为什么这样做，最后一步得出答案（5 到 8 步）。她没有做错什么，不要说“你错在”，不要假设她哪里错了。
+13. 如果说明里写了“老师还没批改”：不知道她做得对不对。先自己把题做对，再对照她写的过程和答案。
+   - 她做对了：her_right 写 true，wrong_line 写 -1，wrong_step 写 ""，why 写这类题最容易卡在哪；explain 先肯定她做对的地方，再讲关键一步为什么这样想；self_explain 改成问“这道题的关键一步是什么”的二选一；twin 的 trap_answer 按这类题最常见的错法写。
+   - 她做错了，或者只做了一半：her_right 写 false，照第 2 到 9 条找错、讲解。
+   说明里没写“老师还没批改”时，her_right 写 null。
 
 ${ANSWER_RULES}
 ${sectionsText(sections)}
 ${tagsText(tags)}
 ${JSON_RULES}
-格式：{"answer": "", "answer_kind": "", "form": "", "unit": "", "solution": ["正确过程，一行一步"], "wrong_line": 0, "wrong_step": "", "error_type": "", "tag": "", "section": "", "why": "", "hint1": {"q": "", "options": ["", ""], "answer": 0}, "hint2": "", "explain": [""], "self_explain": {"q": "我错在：", "options": ["", ""], "answer": 0}, "remember": "", "twin": {"q": "", "answer": "", "answer_kind": "", "form": "", "trap_answer": ""}, "doubt": "", "visual": {"type": "", "at": 0, "caption": ""}}`;
+格式：{"answer": "", "answer_kind": "", "form": "", "unit": "", "solution": ["正确过程，一行一步"], "wrong_line": 0, "wrong_step": "", "error_type": "", "tag": "", "section": "", "why": "", "hint1": {"q": "", "options": ["", ""], "answer": 0}, "hint2": "", "explain": [""], "self_explain": {"q": "我错在：", "options": ["", ""], "answer": 0}, "remember": "", "twin": {"q": "", "answer": "", "answer_kind": "", "form": "", "trap_answer": ""}, "doubt": "", "her_right": null, "visual": {"type": "", "at": 0, "caption": ""}}`;
 }
 
 export function variantsSystem({ sections = [] } = {}) {
@@ -140,11 +146,23 @@ const lines = arr => (arr || []).map((l, i) => `${i}: ${l}`).join('\n') || '（�
 
 export const userRecognize = () => '请看这张照片。';
 
+// 这道题怎么讲（ui-capture 的 confirmedProblem 定下来）：
+//   useWork false + teach 'blank'  她还没做、不会做：一步一步带她做出来
+//   useWork false + teach 'asked'  她想听一遍思路（比如学校老师批了对，她还是想听）
+//   useWork false                  订正过，不看卷子上的步骤，直接讲正确思路
+//   mark 'none'，其余照常           做了，学校老师还没批：先看她做得对不对（her_right），不对再找错
+const DIRECT_NOTE = {
+  blank: '这次不参考她写的过程：这道题她还没做，她不会做，想请你讲。请按第 12 条从读题开始，一步一步带她做出来。',
+  asked: '这次不参考她写的过程：这道题她想听你讲一遍思路。请按第 12 条直接讲正确思路。',
+  corrected: '这次不参考她写的过程：她已经在卷子上订正过了，上面的步骤不是她当时的想法。请按第 12 条直接讲正确思路。',
+};
 export function userDiagnose(p, { confirmed = true } = {}) {
   const useWork = p.useWork !== false;
+  const ungraded = useWork && p.mark === 'none';
   return [
     `要讲的是照片里${p.no ? `第 ${p.no} 题` : '这道题'}。${confirmed ? '下面的内容学生已经核对过。' : ''}`,
-    useWork ? '' : '这次不参考她写的过程：她已经在卷子上订正过了，上面的步骤不是她当时的想法。请按第 12 条直接讲正确思路。',
+    useWork ? '' : DIRECT_NOTE[p.teach] || DIRECT_NOTE.corrected,
+    ungraded ? '老师还没批改：不知道她做得对不对。请按第 13 条先看她做得对不对。' : '',
     `题型：${p.type || ''}`,
     `题目：${p.stem || ''}`,
     p.options && p.options.length ? `选项：${p.options.join('；')}` : '',
